@@ -614,6 +614,15 @@
   .paint-net-row { display:flex; gap:8px; justify-content:center; }
   .paint-face { display:flex; flex-direction:column; align-items:center; gap:2px; }
   .paint-face-label { font-size:0.58rem; color:var(--text-dim); letter-spacing:0.02em; }
+  /* Thin bars just outside each map face, coloured like the centre of the
+     neighbouring face on that side, so you can tell which way to hold it. */
+  .paint-grid-frame { display:grid; grid-template-columns:3px auto 3px; grid-template-rows:3px auto 3px; gap:2px; }
+  .paint-grid-frame > .paint-grid { grid-column:2; grid-row:2; }
+  .paint-edge { border-radius:2px; box-shadow:0 0 0 1px rgba(0,0,0,0.35); }
+  .paint-edge-top { grid-column:2; grid-row:1; }
+  .paint-edge-left { grid-column:1; grid-row:2; }
+  .paint-edge-right { grid-column:3; grid-row:2; }
+  .paint-edge-bottom { grid-column:2; grid-row:3; }
   .paint-grid { display:grid; grid-template-columns:repeat(3, 20px); grid-template-rows:repeat(3, 20px); gap:2px; background:#000; padding:2px; border-radius:4px; }
   .paint-cell { width:20px; height:20px; border-radius:3px; cursor:pointer; border:1px solid rgba(0,0,0,0.4); }
   .paint-cell.paint-center { cursor:default; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.35); }
@@ -9524,6 +9533,19 @@ function openCubePainter(placementIndex) {
   overlay.style.zIndex = '10000';
 
   const SIDE_WORDS = { U: 'Top', R: 'Right', F: 'Front', D: 'Bottom', L: 'Left', B: 'Back' };
+  // The face next to each side of a face as it's laid out in the map below.
+  const MAP_NEIGHBORS = {
+    U: { top: 'B', left: 'L', right: 'R', bottom: 'F' },
+    R: { top: 'U', left: 'F', right: 'B', bottom: 'D' },
+    F: { top: 'U', left: 'L', right: 'R', bottom: 'D' },
+    D: { top: 'F', left: 'L', right: 'R', bottom: 'B' },
+    L: { top: 'U', left: 'B', right: 'F', bottom: 'D' },
+    B: { top: 'U', left: 'R', right: 'L', bottom: 'D' },
+  };
+  const edgeHtml = (f, side) => {
+    const n = MAP_NEIGHBORS[f][side];
+    return `<div class="paint-edge paint-edge-${side}" style="background:${hexOf(paint[FACE_ORDER.indexOf(n) * 9 + 4])};" title="${CUBE3D_FACE_COLOR_NAME[n]} center this way" aria-hidden="true"></div>`;
+  };
   const faceHtml = (f) => {
     const fi = FACE_ORDER.indexOf(f);
     let cells = '';
@@ -9531,7 +9553,7 @@ function openCubePainter(placementIndex) {
       const idx = fi * 9 + i;
       cells += `<div class="paint-cell${i === 4 ? ' paint-center' : ''}" data-idx="${idx}" style="background:${hexOf(paint[idx])};"></div>`;
     }
-    return `<div class="paint-face"><div class="paint-face-label">${SIDE_WORDS[f]} &middot; ${CUBE3D_FACE_COLOR_NAME[f]}</div><div class="paint-grid">${cells}</div></div>`;
+    return `<div class="paint-face"><div class="paint-face-label">${SIDE_WORDS[f]} &middot; ${CUBE3D_FACE_COLOR_NAME[f]}</div><div class="paint-grid-frame">${['top', 'left', 'right', 'bottom'].map(side => edgeHtml(f, side)).join('')}<div class="paint-grid">${cells}</div></div></div>`;
   };
   const paletteHtml = PALETTE.map(p => `<button type="button" class="paint-swatch" data-code="${p.code}" aria-label="${p.name}"><span class="paint-swatch-dot" style="background:${p.hex};"></span><span>${p.name}</span><span class="paint-swatch-ct" id="paintCt${p.code}"></span></button>`).join('');
 
