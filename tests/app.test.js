@@ -619,3 +619,157 @@ test('a saved mosaic works as the starting pool for a new mosaic', () => {
   assert.equal(next.placements.length, 3);
   next.placements.forEach(p => { assert.match(p.sourceLabel, /Reuse test/); assert.ok(reachesTarget(p)); });
 });
+
+// ── Reading Ruwix PDFs ──
+// A small drawing of a Ruwix page: thumbnail space and section label above a grid.
+const PAGE_COLORS = { W: [255, 255, 255], Y: [255, 213, 0], R: [255, 0, 0], O: [255, 153, 0], B: [0, 0, 255], G: [0, 255, 0] };
+
+function blankPage(width, height) {
+  return { width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) };
+}
+
+function fillRect(page, x, y, w, h, [r, g, b]) {
+  for (let py = y; py < y + h; py++) {
+    for (let px = x; px < x + w; px++) {
+      const i = (py * page.width + px) * 4;
+      page.data[i] = r; page.data[i + 1] = g; page.data[i + 2] = b;
+    }
+  }
+}
+
+const samplePatterns = count => {
+  const letters = 'WBGORB';
+  return Array.from({ length: count }, (_, n) =>
+    Array.from({ length: 9 }, (_, k) => letters[(n * 7 + k * k + k * 3) % letters.length]).join(''));
+};
+
+function drawSectionPage(patterns, cubesWide, cubesTall, labelStrokes) {
+  const cell = 40, left = 40, top = 300, border = 6;
+  const page = blankPage(left + cubesWide * 3 * cell + 200, top + cubesTall * 3 * cell + 60);
+  patterns.forEach((pattern, n) => {
+    const cubeX = n % cubesWide, cubeY = Math.floor(n / cubesWide);
+    [...pattern].forEach((code, k) => {
+      fillRect(page, left + (cubeX * 3 + k % 3) * cell, top + (cubeY * 3 + Math.floor(k / 3)) * cell, cell, cell, PAGE_COLORS[code]);
+    });
+  });
+  for (let k = 0; k <= cubesTall; k++) fillRect(page, left, top + k * 3 * cell - border / 2, cubesWide * 3 * cell + border, border, [0, 0, 0]);
+  for (let k = 0; k <= cubesWide; k++) fillRect(page, left + k * 3 * cell - border / 2, top, border, cubesTall * 3 * cell + border, [0, 0, 0]);
+  labelStrokes.forEach(([x, y, w, h]) => fillRect(page, x, y, w, h, [0, 0, 0]));
+  return page;
+}
+
+test('a section label above the grid does not invent a white row', () => {
+  const { t } = app;
+  const patterns = samplePatterns(12);
+  // Two wide letter strokes just above the grid, as on "L2": in total nearly as
+  // dark as a grid line, which is what used to stretch the grid over the label.
+  const page = drawSectionPage(patterns, 3, 4, [[50, 240, 200, 24], [270, 240, 200, 24]]);
+  const { cubes, problems } = t.extractPageCubes(page, 3, 4);
+  assert.equal([...problems].join(), '');
+  assert.equal([...cubes].join(), patterns.join());
+});
+
+test('a label wider than a narrow section does not widen the grid', () => {
+  const { t } = app;
+  const patterns = samplePatterns(4);
+  const page = drawSectionPage(patterns, 1, 4, [[20, 200, 90, 24], [120, 200, 90, 24]]);
+  const { cubes, problems } = t.extractPageCubes(page, 1, 4);
+  assert.equal([...problems].join(), '');
+  assert.equal([...cubes].join(), patterns.join());
+});
+
+test('a page that does not fit the expected grid is reported, not guessed at', () => {
+  const { t } = app;
+  const page = drawSectionPage(samplePatterns(12), 3, 4, []);
+  assert.ok(t.extractPageCubes(page, 3, 3).problems.length > 0, 'wrong number of rows');
+  assert.ok(t.extractPageCubes(page, 2, 4).problems.length > 0, 'wrong number of columns');
+  assert.ok(t.extractPageCubes(blankPage(400, 400), 3, 4).problems.length > 0, 'no grid at all');
+});
+
+test('a grid stretched up over the label fails the grid line check', () => {
+  const { t } = app;
+  const page = drawSectionPage(samplePatterns(12), 3, 4, []);
+  const stretched = { minX: 40, maxX: 400, minY: 230, maxY: 780 };
+  assert.equal(t.gridLinesMatch(page, { minX: 40, maxX: 400, minY: 300, maxY: 780 }, 3, 4), true);
+  assert.equal(t.gridLinesMatch(page, stretched, 3, 4), false);
+});
+
+// Two sections wide and two bands tall, with Ruwix's long lines at each section's
+// left edge and each band's top edge.
+function drawOverviewPage(patterns, width, height) {
+  const size = 8, left = 60, top = 60;
+  const page = blankPage(left + width * 3 * size + 60, top + height * 3 * size + 60);
+  patterns.forEach((pattern, n) => {
+    const cubeX = n % width, cubeY = Math.floor(n / width);
+    [...pattern].forEach((code, k) => {
+      const x = left + (cubeX * 3 + k % 3) * size;
+      const y = top + (height - 1 - cubeY) * 3 * size + Math.floor(k / 3) * size;
+      fillRect(page, x, y, size, size, PAGE_COLORS[code]);
+    });
+  });
+  [0, 3].forEach(cubes => fillRect(page, left + cubes * 3 * size - 1, 10, 2, page.height - 20, [0, 0, 0]));
+  [0, 4].forEach(cubes => fillRect(page, 10, top + cubes * 3 * size - 1, page.width - 20, 2, [0, 0, 0]));
+  return page;
+}
+
+test('page 1 agrees with a correct read of the mosaic', () => {
+  const { t } = app;
+  const patterns = samplePatterns(36);
+  const result = t.compareToOverviewPage(drawOverviewPage(patterns, 6, 6), patterns, 6, 6, 2);
+  assert.equal(result.ran, true);
+  assert.equal(result.mismatches.length, 0);
+});
+
+test('page 1 catches an invented white row, but allows red and orange to blur', () => {
+  const { t } = app;
+  const patterns = samplePatterns(36);
+  const page = drawOverviewPage(patterns, 6, 6);
+  const misread = [...patterns];
+  misread[10] = 'WWW' + misread[10].slice(0, 6);
+  const caught = t.compareToOverviewPage(page, misread, 6, 6, 2);
+  assert.equal(caught.ran, true);
+  assert.deepEqual([...caught.mismatches].map(m => m.index), [10]);
+
+  const blurred = patterns.map(p => p.replace(/O/g, 'R'));
+  assert.equal(t.compareToOverviewPage(page, blurred, 6, 6, 2).mismatches.length, 0);
+});
+
+test('page 1 reports that it could not check rather than passing silently', () => {
+  const { t } = app;
+  const result = t.compareToOverviewPage(blankPage(300, 300), samplePatterns(36), 6, 6, 2);
+  assert.equal(result.ran, false);
+});
+
+test('correcting from a PDF changes only the cubes that differ and keeps progress', () => {
+  const { t } = app;
+  const original = ['WYROBGWYR', 'GGGYYYBBB', 'BYBGRGOWO', 'WRWRWRWRW'];
+  const plan = buildPlan(original, paintRow(), 2);
+  t.appState.patternPlanState = plan;
+  plan.placements.forEach((p, i) => t.applyCubeStartToPlacement(i, scrambled(), 'painted'));
+  [0, 1, 3].forEach(i => t.markPlaced(plan.placements[i], true));
+  const before = JSON.parse(JSON.stringify(plan.placements));
+
+  const fromPdf = ['WYROBGWYR', 'WWWGYYBBB', 'BYBGRGOWW', 'WRWRWRWRW'];
+  const diffs = t.planImportDifferences(plan, fromPdf);
+  assert.deepEqual([...diffs].map(d => [d.lineNum, d.wasPlaced]), [[2, true], [3, false]]);
+
+  const { updated, redo, failed } = t.applyImportCorrections(plan, diffs);
+  assert.equal(updated, 2);
+  assert.equal(failed.length, 0);
+  assert.equal(redo.length, 1);
+  assert.equal(redo[0].lineNum, 2);
+
+  // The cubes that were right are untouched.
+  assert.equal(JSON.stringify(plan.placements[0]), JSON.stringify(before[0]));
+  assert.equal(JSON.stringify(plan.placements[3]), JSON.stringify(before[3]));
+  // The placed one is turned from how it really sits on the board.
+  assert.equal(plan.placements[1].placed, false);
+  assert.equal(plan.placements[1].startStr, before[1].finalStr);
+  assert.ok(reachesTarget(plan.placements[1]));
+  // The unplaced one still starts from its own starting state.
+  assert.equal(plan.placements[2].startStr, before[2].startStr);
+  assert.ok(reachesTarget(plan.placements[2]));
+
+  assert.deepEqual(plan.targetsInput.split('\n').filter(Boolean), fromPdf);
+  assert.equal(t.planImportDifferences(plan, fromPdf).length, 0);
+});

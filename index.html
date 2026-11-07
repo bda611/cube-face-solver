@@ -4825,6 +4825,285 @@ function render() {
 // Pattern mode
 // ---------------------------------------------------------------------
 
+// ── RUWIX PDF READING ─────────────────────────────────────────────────────────
+// Pure functions over a page's pixels, kept apart from the import screen so
+// tests/app.test.js can run them without a browser.
+
+// Ruwix palette RGB values (approximate midpoints for each color)
+const RUWIX_COLORS = [
+  { code: 'W', r: 255, g: 255, b: 255 },
+  { code: 'Y', r: 255, g: 213, b:   0 },
+  { code: 'R', r: 183, g:  18, b:  52 },
+  { code: 'O', r: 255, g: 153, b:   0 },
+  { code: 'B', r:   0, g:   0, b: 255 },
+  { code: 'G', r:   0, g: 155, b:  72 },
+];
+
+function classifyColor(r, g, b) {
+  let best = null, bestDist = Infinity;
+  for (const c of RUWIX_COLORS) {
+    const d = (r - c.r) ** 2 + (g - c.g) ** 2 + (b - c.b) ** 2;
+    if (d < bestDist) { bestDist = d; best = c.code; }
+  }
+  return best;
+}
+
+function isDarkPixel(d, i) {
+  return d[i] < 60 && d[i+1] < 60 && d[i+2] < 60;
+}
+
+// Finds the cube grid on a page. Above the grid every page also has a thumbnail
+// and a huge black section label ("C2"), so counting dark pixels in a row isn't
+// enough: a wide letter can have as many as a grid line, and that stretched the
+// grid up over the label and invented a white row of stickers. What only the
+// grid has is one unbroken black line, so measure the longest unbroken run.
+function findGridBounds(imageData, w, h) {
+  const d = imageData.data;
+  // Skip the outer 15px on every side to exclude any outer page frame border.
+  const edge = 15;
+  const rowRun = new Int32Array(h);
+  for (let y = edge; y < h - edge; y++) {
+    let run = 0;
+    for (let x = edge; x < w - edge; x++) {
+      run = isDarkPixel(d, (y * w + x) * 4) ? run + 1 : 0;
+      if (run > rowRun[y]) rowRun[y] = run;
+    }
+  }
+  let maxRow = 0;
+  for (let y = edge; y < h - edge; y++) if (rowRun[y] > maxRow) maxRow = rowRun[y];
+
+  // Fall back to the colored-pixel bounding box if there are no strong black lines.
+  const colorBox = () => {
+    let minX = w, maxX = 0, minY = h, maxY = 0;
+    for (let y = edge; y < h - edge; y++) {
+      for (let x = edge; x < w - edge; x++) {
+        const i = (y * w + x) * 4;
+        const r = d[i], g = d[i+1], b = d[i+2];
+        if (!(r > 220 && g > 220 && b > 220) && !(r < 60 && g < 60 && b < 60)) {
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+      }
+    }
+    return (maxX > minX && maxY > minY) ? { minX, maxX, minY, maxY } : null;
+  };
+  if (maxRow < (w - 2 * edge) * 0.15) return colorBox();
+
+  let minY = h, maxY = 0;
+  for (let y = edge; y < h - edge; y++) {
+    if (rowRun[y] >= maxRow * 0.9) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  }
+  // Columns are measured only between those rows, which leaves the label out
+  // entirely. It can be wider than the grid on a narrow section.
+  const colRun = new Int32Array(w);
+  let maxCol = 0;
+  for (let x = edge; x < w - edge; x++) {
+    let run = 0;
+    for (let y = minY; y <= maxY; y++) {
+      run = isDarkPixel(d, (y * w + x) * 4) ? run + 1 : 0;
+      if (run > colRun[x]) colRun[x] = run;
+    }
+    if (colRun[x] > maxCol) maxCol = colRun[x];
+  }
+  if (maxCol < (maxY - minY) * 0.5) return colorBox();
+  let minX = w, maxX = 0;
+  for (let x = edge; x < w - edge; x++) {
+    if (colRun[x] >= maxCol * 0.9) { if (x < minX) minX = x; if (x > maxX) maxX = x; }
+  }
+  return (maxX > minX && maxY > minY) ? { minX, maxX, minY, maxY } : null;
+}
+
+// Reads one sticker by per-pixel voting, which avoids the averaging artifact
+// where orange + white pixels average to yellow. Black borders and neutral grays
+// are excluded. `share` is how much of the patch agreed on the winning color: a
+// sticker is one flat color, so a low share means the patch isn't on a sticker.
+function readCell(imageData, w, cx, cy, patchRadius) {
+  const d = imageData.data;
+  const r = patchRadius || 4;
+  const votes = {};
+  let total = 0;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const px = Math.round(cx + dx);
+      const py = Math.round(cy + dy);
+      total++;
+      if (px < 0 || py < 0 || px >= w || py >= imageData.height) continue;
+      const i = (py * w + px) * 4;
+      const pr = d[i], pg = d[i+1], pb = d[i+2];
+      const maxC = Math.max(pr, pg, pb);
+      if (maxC < 80) continue; // black border
+      if (maxC - Math.min(pr, pg, pb) < 30 && maxC < 220) continue; // neutral gray, not white
+      const code = classifyColor(pr, pg, pb);
+      votes[code] = (votes[code] || 0) + 1;
+    }
+  }
+  let code = null, bestCount = 0;
+  for (const c in votes) {
+    if (votes[c] > bestCount) { bestCount = votes[c]; code = c; }
+  }
+  return { code, share: total ? bestCount / total : 0 };
+}
+
+// Does the detected grid have black lines exactly where a grid this size must?
+function gridLinesMatch(imageData, bounds, cubesWide, cubesTall) {
+  const { minX, maxX, minY, maxY } = bounds;
+  const d = imageData.data, w = imageData.width;
+  const cellW = (maxX - minX) / (cubesWide * 3), cellH = (maxY - minY) / (cubesTall * 3);
+  const slack = Math.max(2, Math.round(Math.min(cellW, cellH) * 0.12));
+  const spanDark = (fixed, from, to, horizontal) => {
+    for (let o = -slack; o <= slack; o++) {
+      let dark = 0, n = 0;
+      for (let t = from; t <= to; t += 2) {
+        const x = horizontal ? t : fixed + o, y = horizontal ? fixed + o : t;
+        n++;
+        if (x >= 0 && y >= 0 && x < w && y < imageData.height && isDarkPixel(d, (y * w + x) * 4)) dark++;
+      }
+      if (n && dark / n >= 0.9) return true;
+    }
+    return false;
+  };
+  for (let k = 0; k <= cubesTall; k++) {
+    if (!spanDark(Math.round(minY + k * 3 * cellH), minX, maxX, true)) return false;
+  }
+  for (let k = 0; k <= cubesWide; k++) {
+    if (!spanDark(Math.round(minX + k * 3 * cellW), minY, maxY, false)) return false;
+  }
+  return true;
+}
+
+// Reads one page's cubes, top row first, and says what looked wrong rather than
+// guessing: a misread here ends up on a board.
+function extractPageCubes(imageData, cubesWide, cubesTall) {
+  const w = imageData.width;
+  const bounds = findGridBounds(imageData, w, imageData.height);
+  if (!bounds) return { cubes: null, problems: ['no sticker grid found'] };
+  const { minX, maxX, minY, maxY } = bounds;
+  const cellW = (maxX - minX) / (cubesWide * 3);
+  const cellH = (maxY - minY) / (cubesTall * 3);
+  const patchR = Math.max(2, Math.floor(Math.min(cellW, cellH) * 0.15));
+
+  const problems = [];
+  if (Math.abs(cellW - cellH) > Math.min(cellW, cellH) * 0.05) {
+    problems.push(`the grid isn't the expected shape for ${cubesWide} by ${cubesTall} cubes`);
+  } else if (!gridLinesMatch(imageData, bounds, cubesWide, cubesTall)) {
+    problems.push(`the grid lines aren't where ${cubesWide} by ${cubesTall} cubes should have them`);
+  }
+
+  const cubes = [];
+  let unclearCells = 0;
+  for (let cubeRow = 0; cubeRow < cubesTall; cubeRow++) {
+    for (let cubeCol = 0; cubeCol < cubesWide; cubeCol++) {
+      let pattern = '';
+      for (let cellRow = 0; cellRow < 3; cellRow++) {
+        for (let cellCol = 0; cellCol < 3; cellCol++) {
+          const cx = minX + (cubeCol * 3 + cellCol + 0.5) * cellW;
+          const cy = minY + (cubeRow * 3 + cellRow + 0.5) * cellH;
+          const cell = readCell(imageData, w, cx, cy, patchR);
+          if (!cell.code || cell.share < 0.9) unclearCells++;
+          pattern += cell.code || 'W';
+        }
+      }
+      cubes.push(pattern);
+    }
+  }
+  if (unclearCells) problems.push(`${unclearCells} sticker${unclearCells === 1 ? " wasn't" : "s weren't"} one clear color`);
+  return { cubes, problems };
+}
+
+// Centers of the long black section lines on the overview page.
+function findOverviewLines(imageData) {
+  const { data: d, width: w, height: h } = imageData;
+  const longest = new Int32Array(w + h);
+  for (let y = 0; y < h; y++) {
+    let run = 0;
+    for (let x = 0; x < w; x++) {
+      run = isDarkPixel(d, (y * w + x) * 4) ? run + 1 : 0;
+      if (run > longest[y]) longest[y] = run;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let run = 0;
+    for (let y = 0; y < h; y++) {
+      run = isDarkPixel(d, (y * w + x) * 4) ? run + 1 : 0;
+      if (run > longest[h + x]) longest[h + x] = run;
+    }
+  }
+  const centers = (from, to) => {
+    let peak = 0;
+    for (let i = from; i < to; i++) if (longest[i] > peak) peak = longest[i];
+    const out = [];
+    let start = -1;
+    for (let i = from; i <= to; i++) {
+      const on = i < to && peak > 0 && longest[i] >= peak * 0.9;
+      if (on && start < 0) start = i;
+      if (!on && start >= 0) { out.push((start + i - 1) / 2 - from); start = -1; }
+    }
+    return out;
+  };
+  return { rows: centers(0, h), cols: centers(h, h + w) };
+}
+
+// A second, independent reading of the mosaic: page 1 draws all of it, away from
+// any section label. Every sticker read from the section pages has to agree.
+// Red, orange and yellow may differ, since a sticker is only a few pixels here
+// and blends with its neighbors. Light vs dark vs blue vs green may not.
+function compareToOverviewPage(imageData, cubes, width, height, firstBandHeight, sectionWidth = 3) {
+  const warm = code => code === 'R' || code === 'O' || code === 'Y';
+  const { rows, cols } = findOverviewLines(imageData);
+  if (rows.length < 2 || cols.length < 2) return { ran: false, mismatches: [] };
+  const size = (cols[1] - cols[0]) / (sectionWidth * 3);
+  const left = cols[0];
+  const bottom = rows[rows.length - 1] + firstBandHeight * 3 * size;
+  if (size < 4 || Math.abs((bottom - height * 3 * size) - rows[0]) > size) return { ran: false, mismatches: [] };
+  if (imageData.height <= bottom || imageData.width <= left + width * 3 * size) return { ran: false, mismatches: [] };
+
+  const patchR = Math.max(1, Math.floor(size * 0.15));
+  const mismatches = [];
+  cubes.forEach((pattern, i) => {
+    const cubeX = i % width, cubeY = Math.floor(i / width);
+    let overview = '', differs = false;
+    for (let k = 0; k < 9; k++) {
+      const r = Math.floor(k / 3), c = k % 3;
+      const cell = readCell(imageData, imageData.width,
+        left + (cubeX * 3 + c + 0.5) * size,
+        bottom - (cubeY * 3 + 2 - r + 0.5) * size, patchR);
+      overview += cell.code || '?';
+      if (cell.code !== pattern[k] && !(warm(cell.code) && warm(pattern[k]))) differs = true;
+    }
+    if (differs) mismatches.push({ index: i, pattern, overview });
+  });
+  return { ran: true, mismatches };
+}
+
+// Which cubes in an existing plan a fresh read of the PDF disagrees with.
+function planImportDifferences(planState, cubes) {
+  const diffs = [];
+  planState.placements.forEach((p, placementIndex) => {
+    const pattern = cubes[p.targetLineNum - 1];
+    if (pattern && pattern !== p.mosaicPattern) diffs.push({ placementIndex, lineNum: p.targetLineNum, pattern, wasPlaced: !!p.placed });
+  });
+  return diffs;
+}
+
+// Corrects those cubes and nothing else. A placed cube goes back to not placed,
+// with turns that start from how it's really sitting on the board now, so it can
+// be re-turned and returned to the same spot.
+function applyImportCorrections(planState, diffs) {
+  const redo = [], failed = [];
+  let updated = 0;
+  for (const diff of diffs) {
+    const result = correctPlacementTarget(diff.placementIndex, diff.pattern);
+    if (!result.success) { failed.push(diff); continue; }
+    updated++;
+    if (diff.wasPlaced) {
+      const p = planState.placements[diff.placementIndex];
+      redo.push({ lineNum: diff.lineNum, spot: spotLabel(diff.lineNum, planState), moves: p.moves, moveCount: p.moveCount, face: p.face, rotation: p.rotation });
+    }
+  }
+  return { updated, redo, failed };
+}
+// ── END RUWIX PDF READING ─────────────────────────────────────────────────────
+
 function renderPatternMode() {
   const el = document.getElementById('modeBody');
   const savedExports = loadSavedExports();
@@ -4996,7 +5275,11 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
     // Wire pick button and drop zone
     pickBtn.onclick = () => fileInput.click();
     dropZone.onclick = (e) => { if (e.target !== pickBtn) fileInput.click(); };
-    fileInput.onchange = (e) => { if (e.target.files[0]) handlePdfFile(e.target.files[0]); };
+    fileInput.onchange = (e) => {
+      const file = e.target.files[0];
+      e.target.value = ''; // so choosing the SAME file again still fires change
+      if (file) handlePdfFile(file);
+    };
 
     dropZone.addEventListener('dragover', (e) => {
       e.preventDefault();
@@ -5027,157 +5310,6 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
       progressLabel.textContent = label;
     }
     function hideProgress() { progressEl.style.display = 'none'; }
-
-    // ── Color classification ─────────────────────────────────────────────────
-    // Ruwix palette RGB values (approximate midpoints for each color)
-    const RUWIX_COLORS = [
-      { code: 'W', r: 255, g: 255, b: 255 },
-      { code: 'Y', r: 255, g: 213, b:   0 },
-      { code: 'R', r: 183, g:  18, b:  52 },
-      { code: 'O', r: 255, g: 153, b:   0 },
-      { code: 'B', r:   0, g:   0, b: 255 },
-      { code: 'G', r:   0, g: 155, b:  72 },
-    ];
-
-    function classifyColor(r, g, b) {
-      let best = null, bestDist = Infinity;
-      for (const c of RUWIX_COLORS) {
-        const d = (r - c.r) ** 2 + (g - c.g) ** 2 + (b - c.b) ** 2;
-        if (d < bestDist) { bestDist = d; best = c.code; }
-      }
-      return best;
-    }
-
-    // ── Grid detection and cell sampling ────────────────────────────────────
-    // Ruwix PDFs render a thick black border around the entire grid block,
-    // with gray dividers between individual 3x3 cube grids.
-    // Strategy: scan the canvas for the bounding box of the colored region
-    // (non-white, non-near-black), then divide into the known grid structure.
-
-    function findGridBounds(imageData, w, h) {
-      const d = imageData.data;
-      // Skip the outer 15px on every side to exclude any outer page frame border.
-      // The actual cube grid is always well within the page margins.
-      const edge = 15;
-      const rowBlack = new Int32Array(h);
-      const colBlack = new Int32Array(w);
-      for (let y = edge; y < h - edge; y++) {
-        for (let x = edge; x < w - edge; x++) {
-          const i = (y * w + x) * 4;
-          const r = d[i], g = d[i+1], b = d[i+2];
-          if (r < 60 && g < 60 && b < 60) { rowBlack[y]++; colBlack[x]++; }
-        }
-      }
-      let maxRow = 0, maxCol = 0;
-      for (let y = edge; y < h - edge; y++) if (rowBlack[y] > maxRow) maxRow = rowBlack[y];
-      for (let x = edge; x < w - edge; x++) if (colBlack[x] > maxCol) maxCol = colBlack[x];
-
-      const innerW = w - 2 * edge, innerH = h - 2 * edge;
-
-      // Fall back to colored-pixel bounding box if no strong black borders found
-      if (maxRow < innerW * 0.15 || maxCol < innerH * 0.15) {
-        let minX = w, maxX = 0, minY = h, maxY = 0;
-        for (let y = edge; y < h - edge; y++) {
-          for (let x = edge; x < w - edge; x++) {
-            const i = (y * w + x) * 4;
-            const r = d[i], g = d[i+1], b = d[i+2];
-            if (!(r > 220 && g > 220 && b > 220) && !(r < 60 && g < 60 && b < 60)) {
-              if (x < minX) minX = x; if (x > maxX) maxX = x;
-              if (y < minY) minY = y; if (y > maxY) maxY = y;
-            }
-          }
-        }
-        return (maxX > minX && maxY > minY) ? { minX, maxX, minY, maxY } : null;
-      }
-
-      // Include only rows/columns with ≥40% of peak black-pixel count.
-      // Grid borders hit ~100% of inner width; labels hit ~10–20% → excluded.
-      const rowThr = maxRow * 0.40;
-      const colThr = maxCol * 0.40;
-      let minY = h, maxY = 0, minX = w, maxX = 0;
-      for (let y = edge; y < h - edge; y++) {
-        if (rowBlack[y] >= rowThr) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
-      }
-      for (let x = edge; x < w - edge; x++) {
-        if (colBlack[x] >= colThr) { if (x < minX) minX = x; if (x > maxX) maxX = x; }
-      }
-      return (maxX > minX && maxY > minY) ? { minX, maxX, minY, maxY } : null;
-    }
-
-    // Sample the color at the center of a cell using per-pixel voting.
-    // Each chromatic pixel casts a vote for its classified color; the plurality wins.
-    // Voting avoids the averaging artifact where orange + white pixels average to yellow.
-    // Black borders and neutral grays (labels/thumbnails) are excluded from voting.
-    function sampleCell(imageData, w, cx, cy, patchRadius) {
-      const d = imageData.data;
-      const r = patchRadius || 4;
-      const votes = {};
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          const px = Math.round(cx + dx);
-          const py = Math.round(cy + dy);
-          if (px < 0 || py < 0 || px >= w || py >= imageData.height) continue;
-          const i = (py * w + px) * 4;
-          const pr = d[i], pg = d[i+1], pb = d[i+2];
-          const maxC = Math.max(pr, pg, pb);
-          if (maxC < 80) continue; // black border
-          if (maxC - Math.min(pr, pg, pb) < 30 && maxC < 220) continue; // neutral gray, not white
-          const code = classifyColor(pr, pg, pb);
-          votes[code] = (votes[code] || 0) + 1;
-        }
-      }
-      let best = 'W', bestCount = 0;
-      for (const code in votes) {
-        if (votes[code] > bestCount) { bestCount = votes[code]; best = code; }
-      }
-      return best;
-    }
-
-    // Extract cube patterns from one rendered canvas page.
-    // cubesWide: number of cube-columns on this page (always 3 for Ruwix)
-    // cubesTall: number of cube-rows on this page (1 for row-1 pages, 4 for others)
-    function extractPageCubes(canvas, cubesWide, cubesTall) {
-      const ctx = canvas.getContext('2d');
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      imageData.height = canvas.height; // attach for sampleCell
-      const bounds = findGridBounds(imageData, canvas.width, canvas.height);
-      if (!bounds) return null;
-
-      let { minX, maxX, minY, maxY } = bounds;
-      const gridW = maxX - minX;
-      let gridH = maxY - minY;
-
-      // Ruwix stickers are square: expected gridH = gridW * cubesTall / cubesWide.
-      // If gridH is >10% larger, the thumbnail image above the cube grid has dark
-      // pixels that pushed minY too high on the page. Anchor to maxY (reliable)
-      // and recompute minY from the expected height.
-      const expectedGridH = Math.round(gridW * cubesTall / cubesWide);
-      if (gridH > expectedGridH * 1.1) {
-        minY = maxY - expectedGridH;
-        gridH = expectedGridH;
-      }
-
-      // Each cube is 3 cells wide × 3 cells tall
-      const cellW = gridW / (cubesWide * 3);
-      const cellH = gridH / (cubesTall * 3);
-      const patchR = Math.max(2, Math.floor(Math.min(cellW, cellH) * 0.15));
-
-      const cubes = [];
-      for (let cubeRow = 0; cubeRow < cubesTall; cubeRow++) {
-        for (let cubeCol = 0; cubeCol < cubesWide; cubeCol++) {
-          let pattern = '';
-          for (let cellRow = 0; cellRow < 3; cellRow++) {
-            for (let cellCol = 0; cellCol < 3; cellCol++) {
-              const cx = minX + (cubeCol * 3 + cellCol + 0.5) * cellW;
-              const cy = minY + (cubeRow * 3 + cellRow + 0.5) * cellH;
-              pattern += sampleCell(imageData, canvas.width, cx, cy, patchR);
-            }
-          }
-          cubes.push(pattern);
-        }
-      }
-      return cubes;
-    }
 
     // ── Main import handler ──────────────────────────────────────────────────
     async function handlePdfFile(file) {
@@ -5213,6 +5345,7 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
       // We detect cubesTall by checking the aspect ratio of the grid on the page.
 
       const allCubes = [];
+      const readProblems = []; // anything that looked wrong while reading the pages
       const pageResults = []; // per-page {cubes, colIdx, bandIdx, cubesWide, cubesTall, sectionLabel}
       const CUBES_PER_SECTION_COL = 3; // a full Ruwix section is 3 cubes wide…
       const CUBES_PER_SECTION_ROW = 4; // …and 4 cubes tall
@@ -5312,14 +5445,17 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
           const cubesWide = sectionCubesWide(colIdx);
           const cubesTall = sectionCubesTall(bandIdx);
 
-          const pageCubes = extractPageCubes(offscreenCanvas, cubesWide, cubesTall);
-          if (pageCubes) {
-            pageResults.push({ cubes: pageCubes, colIdx, bandIdx, cubesWide, cubesTall, sectionLabel });
+          const pageRead = extractPageCubes(ctx.getImageData(0, 0, offscreenCanvas.width, offscreenCanvas.height), cubesWide, cubesTall);
+          const pageName = sectionLabel ? `${sectionLabel.letter}${sectionLabel.number}` : `page ${pageNum}`;
+          pageRead.problems.forEach(problem => readProblems.push(`Section ${pageName}: ${problem}.`));
+          if (pageRead.cubes) {
+            pageResults.push({ cubes: pageRead.cubes, colIdx, bandIdx, cubesWide, cubesTall, sectionLabel });
           }
 
           const pct = Math.round(((pageNum - 1) / (totalPages - 1)) * 100);
           setProgress(pct, `Page ${pageNum - 1} of ${totalPages - 1}…`);
         } catch (e) {
+          readProblems.push(`Page ${pageNum} couldn't be read.`);
           console.warn('Error on page', pageNum, e);
         }
       }
@@ -5377,13 +5513,108 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
             else missing++;
           }
         }
-        if (missing) console.warn(`PDF import: ${missing} grid cell(s) had no cube (page render/extract gap).`);
+        if (missing) readProblems.push(`${missing} cube position${missing === 1 ? ' has' : 's have'} no cube read from any page.`);
       } else {
         // No header geometry — fall back to raw page order.
         for (const pg of pageResults) allCubes.push(...pg.cubes);
       }
 
-      // Populate the target textarea
+      // Page 1 draws the whole mosaic, so it can check everything read above.
+      // Rendered larger than the section pages because its stickers are tiny.
+      let overviewCheck = { ran: false, mismatches: [] };
+      if (detectedWidth && detectedHeight && allCubes.length === detectedWidth * detectedHeight) {
+        try {
+          const page1 = await pdf.getPage(1);
+          const viewport = page1.getViewport({ scale: 4 });
+          offscreenCanvas.width = viewport.width;
+          offscreenCanvas.height = viewport.height;
+          const ctx = offscreenCanvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, viewport.width, viewport.height);
+          await page1.render({ canvasContext: ctx, viewport }).promise;
+          overviewCheck = compareToOverviewPage(
+            ctx.getImageData(0, 0, offscreenCanvas.width, offscreenCanvas.height),
+            allCubes, detectedWidth, detectedHeight, firstBandHeight, CUBES_PER_SECTION_COL
+          );
+        } catch (e) {
+          console.warn('Overview check could not run', e);
+        }
+      }
+
+      hideProgress();
+
+      const problems = [...readProblems];
+      if (detectedTotal && allCubes.length !== detectedTotal) {
+        problems.push(`Read ${allCubes.length} cubes, but the PDF says ${detectedTotal}.`);
+      }
+      if (overviewCheck.mismatches.length) {
+        const names = [...new Set(overviewCheck.mismatches.map(m => {
+          const x = m.index % detectedWidth, y = Math.floor(m.index / detectedWidth);
+          const band = y < firstBandHeight ? 1 : 2 + Math.floor((y - firstBandHeight) / CUBES_PER_SECTION_ROW);
+          return `${String.fromCharCode(65 + Math.floor(x / CUBES_PER_SECTION_COL))}${band}`;
+        }))];
+        problems.push(`${overviewCheck.mismatches.length} cubes don't match the full picture on page 1 (sections ${names.join(', ')}).`);
+      }
+
+      const keepGoing = () => acceptImportedCubes(allCubes, {
+        detectedTotal, detectedWidth, sectionDetected,
+        checks: overviewCheck.ran ? 'every sticker matched page 1' : "couldn't compare it to page 1",
+      });
+
+      // A misread only costs a click here, but cubes on a board if it gets through.
+      if (problems.length) {
+        statusEl.style.display = 'block';
+        statusEl.style.color = 'var(--error)';
+        statusEl.textContent = '';
+        const heading = document.createElement('div');
+        heading.textContent = "This PDF didn't read cleanly, so nothing was changed:";
+        const list = document.createElement('ul');
+        list.style.margin = '6px 0';
+        problems.slice(0, 12).forEach(text => {
+          const li = document.createElement('li');
+          li.textContent = text;
+          list.appendChild(li);
+        });
+        const anyway = document.createElement('button');
+        anyway.type = 'button';
+        anyway.className = 'secondary-btn';
+        anyway.textContent = 'Use this read anyway';
+        anyway.onclick = keepGoing;
+        statusEl.append(heading, list, anyway);
+        return;
+      }
+      keepGoing();
+    }
+
+    // Fills in the target mosaic from a clean read. An open plan with cubes
+    // already placed is never replaced without asking: reading the same mosaic
+    // again offers to correct only the cubes that differ.
+    function acceptImportedCubes(allCubes, info) {
+      const plan = appState.patternPlanState;
+      const placed = plan ? plan.placements.filter(p => p.placed).length : 0;
+      const savedPlan = !plan ? loadPlanRunProgress() : null;
+      if (savedPlan && savedPlan.placements && savedPlan.placements.some(p => p.placed)) {
+        showStatus('You have saved mosaic progress. Resume it first, then import the PDF again so your progress can be kept.', 'error');
+        return;
+      }
+      if (placed > 0) {
+        const diffs = plan.placements.length === allCubes.length && plan.mosaicWidth === info.detectedWidth
+          ? planImportDifferences(plan, allCubes)
+          : null;
+        if (diffs && diffs.length === 0) {
+          showStatus(`This PDF matches your plan exactly (${allCubes.length} cubes, ${info.checks}). Nothing to change.`, 'success');
+          return;
+        }
+        if (diffs && diffs.length <= allCubes.length / 4) {
+          showCorrectionOffer(plan, diffs, info);
+          return;
+        }
+        if (typeof confirm === 'function' && !confirm(`This PDF is a different mosaic from the plan that's open now (${placed} of ${plan.placements.length} cubes placed). Replace that plan?`)) {
+          showStatus('Kept your current plan. Nothing was changed.', 'info');
+          return;
+        }
+      }
+
       const textarea = document.getElementById('patternTargetBox');
       const countInput = document.getElementById('expectedCountInput');
       const widthInput = document.getElementById('mosaicWidthInput');
@@ -5395,29 +5626,77 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
         appState.patternCountMismatchAcked = false;
         appState.patternDuplicateTargetAcked = false;
       }
-      if (detectedTotal && countInput) {
-        countInput.value = detectedTotal;
-        appState.patternExpectedCount = detectedTotal;
+      if (info.detectedTotal && countInput) {
+        countInput.value = info.detectedTotal;
+        appState.patternExpectedCount = info.detectedTotal;
       }
-      if (detectedWidth && widthInput) {
-        widthInput.value = detectedWidth;
-        appState.patternMosaicWidth = detectedWidth;
+      if (info.detectedWidth && widthInput) {
+        widthInput.value = info.detectedWidth;
+        appState.patternMosaicWidth = info.detectedWidth;
       }
 
-      hideProgress();
-      const countPart = detectedTotal
-        ? `${allCubes.length} cubes (PDF says ${detectedTotal}${allCubes.length !== detectedTotal ? ' — count mismatch, check results' : ' ✓'})`
-        : `${allCubes.length} cubes`;
-      const sectionPart = sectionDetected
+      const sectionPart = info.sectionDetected
         ? ` · Section layout auto-detected: ${appState.patternSectionWidth} wide, ${appState.patternSectionHeight} rows (section 1: ${appState.patternSectionFirstHeight} row${appState.patternSectionFirstHeight === 1 ? '' : 's'})`
         : '';
-      const isCountOk = !detectedTotal || allCubes.length === detectedTotal;
-      showStatus(`Imported ${countPart}${sectionPart}`, isCountOk ? 'success' : 'error');
+      showStatus(`Imported ${allCubes.length} cubes (${info.checks})${sectionPart}`, 'success');
 
       updateSubmitButton();
       debouncedRenderMosaicPreview();
       renderTargetCountCheck();
       renderDuplicateTargetWarning();
+    }
+
+    function showCorrectionOffer(plan, diffs, info) {
+      const placedDiffs = diffs.filter(d => d.wasPlaced).length;
+      statusEl.style.display = 'block';
+      statusEl.style.color = 'var(--text)';
+      statusEl.textContent = '';
+      const text = document.createElement('div');
+      text.textContent = `This PDF differs from your plan on ${diffs.length} of ${plan.placements.length} cubes: ${placedDiffs} already placed and ${diffs.length - placedDiffs} not placed yet. The PDF read cleanly (${info.checks}). Updating changes only those cubes and keeps the rest of your progress. A backup of your progress downloads first.`;
+      const update = document.createElement('button');
+      update.type = 'button';
+      update.id = 'pdfApplyCorrectionsBtn';
+      update.textContent = `Update ${diffs.length} cubes and keep my progress`;
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'secondary-btn';
+      cancel.textContent = 'Leave my plan as it is';
+      cancel.onclick = () => showStatus('Kept your current plan. Nothing was changed.', 'info');
+      update.onclick = () => {
+        downloadPlanBackup(plan);
+        showStatus(`Updating ${diffs.length} cubes. This can take up to a minute, and the page may not respond until it finishes.`, 'info');
+        // Let that message reach the screen before the solving starts.
+        setTimeout(() => {
+          const { updated, redo, failed } = applyImportCorrections(plan, diffs);
+          renderPlanResult();
+          showCorrectionResult(updated, redo, failed);
+        }, 50);
+      };
+      statusEl.append(text, update, cancel);
+    }
+
+    function showCorrectionResult(updated, redo, failed) {
+      statusEl.style.display = 'block';
+      statusEl.style.color = 'var(--text)';
+      statusEl.textContent = '';
+      const summary = document.createElement('div');
+      summary.style.color = failed.length ? 'var(--error)' : 'var(--success)';
+      summary.textContent = `Updated ${updated} cubes.` + (failed.length ? ` ${failed.length} couldn't be solved and were left as they were (lines ${failed.map(f => f.lineNum).join(', ')}).` : '');
+      statusEl.appendChild(summary);
+      if (!redo.length) return;
+      const how = document.createElement('div');
+      how.style.marginTop = '6px';
+      how.textContent = `${redo.length} placed cubes need redoing. For each one, take that same cube out, do the turns, and put it back in the same spot. Don't shift or replace any other cube. They're also next in your walkthrough, marked as not placed.`;
+      const list = document.createElement('ol');
+      list.id = 'pdfRedoList';
+      list.style.margin = '6px 0';
+      redo.forEach(r => {
+        const li = document.createElement('li');
+        const show = `show its ${FACE_FULL_NAMES[r.face]} face${r.rotation ? `, rotated ${r.rotation}°` : ''}`;
+        li.textContent = `${r.spot}: ${r.moveCount === 0 ? `no turns, just ${show}` : `${r.moves}, then ${show}`}`;
+        list.appendChild(li);
+      });
+      statusEl.append(how, list);
     }
   })();
   // ── END PDF IMPORT ───────────────────────────────────────────────────────
