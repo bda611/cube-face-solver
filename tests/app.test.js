@@ -773,3 +773,267 @@ test('correcting from a PDF changes only the cubes that differ and keeps progres
   assert.deepEqual(plan.targetsInput.split('\n').filter(Boolean), fromPdf);
   assert.equal(t.planImportDifferences(plan, fromPdf).length, 0);
 });
+
+// ── Online saving ────────────────────────────────────────────────────────────
+// A stand-in for GitHub: keeps every version and refuses out-of-date uploads.
+function fakeGitHub() {
+  const hub = { files: new Map(), versions: [], puts: 0, down: false, reject: null, isPrivate: true, beforePut: null };
+  const reply = (status, data, text) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => data, text: async () => text });
+  hub.fetch = async (url, opts = {}) => {
+    if (hub.down) throw new TypeError('Failed to fetch');
+    if (hub.reject) return reply(hub.reject, {});
+    const u = new URL(url);
+    const rest = u.pathname.replace('/repos/me/saves', '');
+    if (rest === '') return reply(200, { private: hub.isPrivate });
+    if (rest === '/commits') return reply(200, hub.versions.filter(v => v.path === u.searchParams.get('path')).reverse().map(v => ({ sha: v.ref, commit: { message: v.message, committer: { date: new Date().toISOString() } } })));
+    const path = rest.replace('/contents/', '');
+    if (opts.method === 'PUT') {
+      if (hub.beforePut) await hub.beforePut(path);
+      const { content, sha, message } = JSON.parse(opts.body);
+      const now = hub.files.get(path);
+      if (now && !sha) return reply(422, {});
+      if (now ? now.sha !== sha : sha) return reply(409, {});
+      const file = { text: Buffer.from(content, 'base64').toString('utf8'), sha: `blob${++hub.puts}` };
+      hub.files.set(path, file);
+      hub.versions.push({ path, ref: `commit${hub.puts}`, text: file.text, message });
+      return reply(200, { content: { sha: file.sha } });
+    }
+    const ref = u.searchParams.get('ref');
+    if (ref) return reply(200, null, hub.versions.find(v => v.ref === ref && v.path === path).text);
+    if (hub.files.has(path)) return reply(200, null, hub.files.get(path).text);
+    const inside = [...hub.files].filter(([p]) => p.startsWith(`${path}/`));
+    return inside.length ? reply(200, inside.map(([p, f]) => ({ type: 'file', name: p.split('/')[1], sha: f.sha }))) : reply(404, {});
+  };
+  hub.read = folder => [...hub.files].filter(([p]) => p.startsWith(`${folder}/`)).map(([, f]) => JSON.parse(f.text));
+  return hub;
+}
+const KEY = 'github_pat_test123';
+
+// Each device is its own copy of the app with its own browser storage.
+function useDevice(ctx) { app = ctx; return ctx.t; }
+async function connectDevice(ctx, hub) {
+  const t = useDevice(ctx);
+  ctx.TextEncoder = TextEncoder; ctx.btoa = btoa; ctx.AbortController = AbortController;
+  t.onlineFetch = hub.fetch;
+  await t.connectOnline('me/saves', KEY);
+  assert.equal(await t.syncOnline(), true, t.onlineUi.message);
+}
+function quiet(ctx) { clearTimeout(ctx.t.onlineTimer); ctx.t.onlineTimer = null; }
+const place = (t, n) => { const p = t.appState.patternPlanState; t.markPlaced(p.placements[n], true); t.savePlanRunProgress(p); };
+const placedCount = t => t.appState.patternPlanState.placements.filter(p => p.placed).length;
+const THREE = ['WYROBGWYR', 'GGGYYYBBB', 'RRRRRRRRW'];
+
+test('online saving', async (suite) => {
+  const first = app;
+  const second = loadApp();
+  let hub, a, b;
+  const start = async () => {
+    for (const ctx of [first, second]) {
+      ctx.localStorage.clear();
+      quiet(ctx);
+      ctx.t.appState.patternPlanState = null;
+      ctx.t.appState.patternImportName = null;
+      ctx.t.lastKnownSaveVersion = null;
+      ctx.t.onlineOutboxMemory = null;
+      ctx.t.onlineReadCache.clear();
+      ctx.t.onlineSuperseded.clear();
+      Object.assign(ctx.t.onlineUi, { phase: 'idle', conflicts: [], busy: false });
+    }
+    hub = fakeGitHub();
+  };
+  // Builds a mosaic on the first device and opens it on the second.
+  const share = async () => {
+    await start();
+    useDevice(first);
+    a = first.t;
+    a.savePlanRunProgress(buildPlan(THREE, solvedRow()));
+    await connectDevice(first, hub);
+    await connectDevice(second, hub);
+    b = second.t;
+    await b.openOnlineMosaic(b.loadOnline(), Object.keys(b.loadOnline().meta).find(p => p.startsWith('plans/')));
+  };
+
+  await suite.test('a mosaic started on one device opens on another with its placed cubes', async () => {
+    await start();
+    useDevice(first);
+    first.t.savePlanRunProgress(buildPlan(THREE, solvedRow()));
+    a = first.t;
+    await connectDevice(first, hub);
+    place(a, 0);
+    await a.syncOnline();
+    await connectDevice(second, hub);
+    b = second.t;
+    const [path, meta] = Object.entries(b.loadOnline().meta)[0];
+    assert.deepEqual([meta.placed, meta.total], [1, 3]);
+    await b.openOnlineMosaic(b.loadOnline(), path);
+    assert.equal(placedCount(b), 1);
+    assert.equal(b.appState.patternPlanState.placements.map(p => p.finalStr).join(), a.appState.patternPlanState.placements.map(p => p.finalStr).join());
+  });
+
+  await suite.test('newer progress loads by itself on a device with no changes of its own', async () => {
+    await share();
+    place(a, 0); await a.syncOnline();
+    await b.syncOnline();
+    assert.equal(placedCount(b), 1);
+    place(b, 1); await b.syncOnline();
+    await a.syncOnline();
+    assert.equal(placedCount(a), 2);
+    const before = hub.puts;
+    await a.syncOnline(); await b.syncOnline();
+    assert.equal(hub.puts, before, 'nothing changed, so nothing should upload');
+  });
+
+  await suite.test('changes on two devices are never overwritten without asking', async () => {
+    for (const keep of ['device', 'online']) {
+      await share();
+      place(a, 0); place(a, 1); await a.syncOnline();
+      place(b, 2); await b.syncOnline();
+      assert.equal(b.onlineUi.conflicts.length, 1);
+      assert.equal(hub.read('plans')[0].plan.placements.filter(p => p.placed).length, 2, 'the online copy must be untouched');
+      assert.equal(placedCount(b), 1, "the device's copy must be untouched");
+      await b.resolveOnlineConflict(b.loadOnline(), b.onlineUi.conflicts[0], keep);
+      assert.equal(placedCount(b), keep === 'device' ? 1 : 2);
+      const kept = hub.versions.filter(v => v.path.startsWith('plans/')).map(v => JSON.parse(v.text).plan.placements.filter(p => p.placed).length);
+      assert.ok(kept.includes(1) && kept.includes(2), 'both copies must be in the history');
+      await b.syncOnline(); await a.syncOnline();
+      assert.equal(a.onlineUi.conflicts.length + b.onlineUi.conflicts.length, 0);
+      assert.equal(placedCount(a), placedCount(b));
+    }
+  });
+
+  await suite.test('work done offline uploads later, including after a reload', async () => {
+    await share();
+    hub.down = true;
+    place(a, 0);
+    assert.equal(await a.syncOnline(), false);
+    assert.equal(a.onlineUi.phase, 'offline');
+    a.appState.patternPlanState = a.loadPlanRunProgress(); // a reload
+    hub.down = false;
+    assert.equal(await a.syncOnline(), true);
+    assert.equal(a.onlinePendingCount(), 0);
+    await b.syncOnline();
+    assert.equal(placedCount(b), 1);
+  });
+
+  await suite.test('a cube placed during an upload still goes up', async () => {
+    await share();
+    place(a, 0);
+    hub.beforePut = () => { hub.beforePut = null; place(a, 1); };
+    await a.syncOnline();
+    assert.equal(a.appState.patternPlanState._onlineDirty, true);
+    await a.syncOnline();
+    await b.syncOnline();
+    assert.equal(placedCount(b), 2);
+  });
+
+  await suite.test('starting a new mosaic keeps the last one, with changes not uploaded yet', async () => {
+    await share();
+    place(a, 0);
+    useDevice(first);
+    a.stashPlanForOnline(a.appState.patternPlanState);
+    a.savePlanRunProgress(buildPlan(['WWWWWWWWR'], solvedRow(), 1));
+    await a.syncOnline();
+    const plans = hub.read('plans');
+    assert.equal(plans.length, 2);
+    assert.equal(plans.find(p => p.plan.placements.length === 3).plan.placements.filter(p => p.placed).length, 1);
+    assert.equal(a.loadOutbox().length, 0);
+  });
+
+  await suite.test('an older backup file never replaces newer online progress by itself', async () => {
+    await share();
+    const old = a.buildPlanBackupJson(a.appState.patternPlanState);
+    place(a, 0); await a.syncOnline();
+    a.restorePlanFromBackupJson(old);
+    await a.syncOnline();
+    assert.equal(a.onlineUi.conflicts.length, 1);
+    assert.equal(hub.read('plans')[0].plan.placements.filter(p => p.placed).length, 1);
+  });
+
+  await suite.test('an open walkthrough is not swapped out from under you', async () => {
+    await share();
+    place(a, 0); await a.syncOnline();
+    b.onlineModalOpen = () => true;
+    await b.syncOnline();
+    assert.equal(placedCount(b), 0);
+    assert.equal(b.onlineUi.newerWaiting, true);
+    b.onlineModalOpen = () => false;
+    await b.syncOnline();
+    assert.equal(placedCount(b), 1);
+  });
+
+  await suite.test('going back to an earlier version keeps the later ones', async () => {
+    await share();
+    place(a, 0); await a.syncOnline();
+    place(a, 1); await a.syncOnline();
+    const path = `plans/${a.appState.patternPlanState.onlineId}.json`;
+    await a.loadOnlineVersions(a.loadOnline(), path);
+    const target = a.onlineUi.versions.find(v => /1 of 3/.test(v.text));
+    const count = hub.versions.length;
+    await a.restoreOnlineVersion(a.loadOnline(), path, target.ref);
+    assert.equal(placedCount(a), 1);
+    assert.equal(hub.versions.length, count + 1);
+    await b.syncOnline();
+    assert.equal(placedCount(b), 1);
+  });
+
+  await suite.test('saved mosaics sync, rename, delete and come back', async () => {
+    await start();
+    useDevice(first);
+    const lines = [scrambled(), scrambled("R U F'")];
+    const file = JSON.stringify({ name: 'Lobster', savedAt: '2026-12-17T12:00:00.000Z', lines });
+    a = first.t; b = second.t;
+    a.restoreSavedExportFromBackupJson(file);
+    b.restoreSavedExportFromBackupJson(file); // the same file restored on both is one mosaic
+    await connectDevice(first, hub); await connectDevice(second, hub);
+    assert.equal(hub.read('saved').length, 1);
+    assert.equal(b.loadSavedExports().length, 1);
+    a.renameSavedExport('Lobster', 'Red lobster'); await a.syncOnline(); await b.syncOnline();
+    assert.equal(b.loadSavedExports()[0].name, 'Red lobster');
+    const path = `saved/${a.loadSavedExports()[0].onlineId}.json`;
+    a.deleteSavedExport('Red lobster'); await a.syncOnline(); await b.syncOnline();
+    assert.equal(b.loadSavedExports().length, 0);
+    assert.equal(hub.read('saved')[0].lines.length, 2, 'deleting keeps the data online');
+    await b.setOnlineDeleted(b.loadOnline(), path, false); await a.syncOnline();
+    assert.equal(a.loadSavedExports()[0].lines.join(), lines.join());
+    assert.equal(b.loadSavedExports().length, 1);
+  });
+
+  await suite.test('a browser that lost its data gets it back instead of deleting it online', async () => {
+    await share();
+    useDevice(first);
+    a.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'Cat', lines: [scrambled()] }));
+    await a.syncOnline();
+    const cfg = a.loadOnline();
+    first.localStorage.clear(); a.saveOnline(cfg);
+    a.appState.patternPlanState = null;
+    await a.syncOnline();
+    assert.equal(a.loadSavedExports()[0].name, 'Cat');
+    assert.equal(hub.read('plans').length, 1);
+  });
+
+  await suite.test('only a private project and a limited key are accepted', async () => {
+    await start();
+    useDevice(first); a = first.t; a.onlineFetch = hub.fetch;
+    await assert.rejects(a.connectOnline('me/saves', 'ghp_everything'), /fine-grained/);
+    hub.isPrivate = false;
+    await assert.rejects(a.connectOnline('me/saves', KEY), /public/);
+    hub.isPrivate = true;
+    assert.equal(a.loadOnline(), null);
+    await connectDevice(first, hub);
+    hub.reject = 401;
+    assert.equal(await a.syncOnline(), false);
+    assert.equal(a.onlineUi.phase, 'auth');
+    a.disconnectOnline();
+    assert.equal(first.localStorage.getItem('cubeFaceSolver.online'), null);
+    hub.reject = null;
+  });
+
+  await suite.test('the access key never ends up in a mosaic or a backup', async () => {
+    await share();
+    assert.ok(![...hub.files.values()].some(f => f.text.includes(KEY)));
+    assert.ok(!a.buildPlanBackupJson(a.appState.patternPlanState).includes(KEY));
+  });
+
+  quiet(first); quiet(second);
+  app = first;
+});

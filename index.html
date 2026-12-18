@@ -754,6 +754,34 @@
   .cube-viewer-modal:focus { outline: none; }
   .backup-reminder { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 16px 8px; padding:8px 12px; border:1px solid var(--free); border-radius:8px; background:rgba(217,181,60,0.08); font-size:0.78rem; }
   .backup-reminder .secondary-btn { margin:0; flex-shrink:0; }
+  .online-panel .secondary-btn { margin:0; min-height:40px; }
+  .online-panel .secondary-btn.online-primary { background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:600; }
+  .online-panel .secondary-btn:disabled { opacity:0.5; cursor:not-allowed; }
+  .online-panel small { display:block; color:var(--text-dim); font-size:0.75rem; line-height:1.4; }
+  .online-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+  .online-top { justify-content:space-between; margin:0 0 10px; }
+  .online-top > span { flex:1 1 180px; }
+  .online-status { font-size:0.85rem; line-height:1.4; color:var(--text-dim); }
+  .online-status.good { color:var(--success); }
+  .online-status.bad { color:var(--error); }
+  .online-notice { margin-bottom:10px; padding:8px 12px; border-radius:8px; background:var(--sunken); font-size:0.85rem; line-height:1.4; }
+  .online-steps { margin:0 0 14px; padding-left:20px; font-size:0.85rem; line-height:1.5; }
+  .online-steps li { margin-bottom:8px; }
+  .online-label { display:block; margin-bottom:4px; font-size:0.8rem; font-weight:600; }
+  .online-panel .pattern-input { font-size:1rem; letter-spacing:0; }
+  .online-row .pattern-input { flex:1 1 180px; width:auto; margin:0; }
+  .online-mosaic { display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--border); }
+  .online-thumb { width:48px; height:60px; flex-shrink:0; }
+  .online-info { flex:1; min-width:0; font-size:0.9rem; overflow-wrap:anywhere; }
+  .online-open { font-size:0.8rem; font-weight:600; color:var(--success); margin-right:4px; }
+  .online-versions { max-height:320px; overflow-y:auto; margin-bottom:12px; padding:10px 12px; border-radius:8px; background:var(--sunken); font-size:0.85rem; }
+  .online-version { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0; border-bottom:1px solid var(--border); }
+  .online-version > span { min-width:0; overflow-wrap:anywhere; }
+  .online-version .secondary-btn { flex-shrink:0; }
+  .online-versions > .secondary-btn { margin-top:10px; }
+  .online-conflict { display:grid; gap:4px; margin-bottom:12px; padding:12px; border:1px solid var(--error-border); border-radius:8px; background:var(--error-bg); font-size:0.85rem; }
+  .online-foot { justify-content:space-between; margin-top:12px; padding-top:12px; border-top:1px solid var(--border); font-size:0.78rem; color:var(--text-dim); }
+  .online-foot > span { flex:1 1 200px; overflow-wrap:anywhere; }
   .plan-auto-save .backup-reminder { margin:0 0 12px; }
   .cube-viewer-header {
     display: flex;
@@ -3895,6 +3923,7 @@ function savePlanRunProgress(planState) {
   }
 
   planState._saveVersion = (lastKnownSaveVersion ?? 0) + 1;
+  notePlanChange(planState);
   scheduleAutoSave(planState); // ahead of the write below, so a full browser storage can't stop it
   try {
     localStorage.setItem(PLAN_RUN_STORAGE_KEY, JSON.stringify(planState));
@@ -3943,6 +3972,7 @@ function loadSavedExports() {
 }
 
 function saveSavedExports(list) {
+  noteExportChanges(list);
   try {
     localStorage.setItem(EXPORTS_STORAGE_KEY, JSON.stringify(list));
     return true;
@@ -4082,6 +4112,7 @@ function resaveSavedExport(name) {
 }
 
 function deleteSavedExport(name) {
+  noteExportDeleted(loadSavedExports().find(e => e.name === name));
   const list = loadSavedExports().filter(e => e.name !== name);
   return saveSavedExports(list);
 }
@@ -4166,7 +4197,7 @@ function buildSavedExportsListHtml() {
     if (ui.mode === 'confirmDelete' && ui.name === entry.name) {
       return `
       <div class="saved-export-row" style="display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--border);">
-        <span style="flex:1; font-size:0.82rem; color:var(--error);">Delete &ldquo;${escapedName}&rdquo;? This can't be undone.</span>
+        <span style="flex:1; font-size:0.82rem; color:var(--error);">Delete &ldquo;${escapedName}&rdquo;? ${loadOnline() && entry.onlineId ? 'It is removed on every device, and you can bring it back from My mosaics.' : "This can't be undone."}</span>
         <button class="secondary-btn" data-action="confirmDelete" data-name="${escapedName}" style="margin:0; white-space:nowrap; border-color:var(--error); color:var(--error);">Delete</button>
         <button class="secondary-btn" data-action="cancelDelete" data-name="${escapedName}" style="margin:0; white-space:nowrap;">Cancel</button>
       </div>`;
@@ -4180,6 +4211,7 @@ function buildSavedExportsListHtml() {
       ${buildSavedExportThumbnailBoxHtml(entry, escapedName)}
       <span style="flex:1; font-size:0.85rem; min-width:0; overflow-wrap:anywhere;">${escapedName} <span style="color:var(--text-dim); font-size:0.72rem;">(${meta})</span></span>
       ${!entry.positions ? `<button class="icon-btn" data-action="attachLocation" data-name="${escapedName}" title="${canAttachLocation ? 'Add original board/row/col info from the currently open mosaic, so reused cubes show exactly where they came from' : 'Open the exact finished mosaic this export came from first, then click to add board/row/col info'}" aria-label="Add original location info for ${escapedName}" ${canAttachLocation ? '' : 'disabled'} style="${iconBtnStyle} color:var(--text);">&#128205;</button>` : ''}
+      ${loadOnline() && entry.onlineId ? `<button class="icon-btn" data-action="onlineVersions" data-name="${escapedName}" title="See earlier versions saved online" aria-label="See earlier online versions of ${escapedName}" style="${iconBtnStyle} color:var(--text);">&#8634;</button>` : ''}
       <button class="icon-btn" data-action="downloadBackup" data-name="${escapedName}" title="Download a complete backup (.json) -- cube states + thumbnail + location hints, all included" aria-label="Download a complete backup of ${escapedName}" style="${iconBtnStyle} color:var(--text);">&#11015;</button>
       <button class="icon-btn" data-action="rename" data-name="${escapedName}" title="Rename" aria-label="Rename ${escapedName}" style="${iconBtnStyle} color:var(--text);">&#9998;</button>
       <button class="icon-btn" data-action="resave" data-name="${escapedName}" title="Save current mosaic's pattern over this" aria-label="Overwrite ${escapedName} with the current mosaic's pattern" ${appState.solveLog.length === 0 ? 'disabled' : ''} style="${iconBtnStyle} color:var(--text);">&#128190;</button>
@@ -4207,6 +4239,12 @@ function wireSavedExportsList() {
     btn.onclick = () => {
       if (action === 'downloadBackup') {
         downloadSavedExportBackup(name);
+        return;
+      }
+      if (action === 'onlineVersions') {
+        const entry = loadSavedExports().find(e => e.name === name);
+        if (entry) handleOnlineAction({ online: 'versions', path: `saved/${entry.onlineId}.json` });
+        document.getElementById('onlinePanel').scrollIntoView({ block: 'start' });
         return;
       }
       if (action === 'rename') {
@@ -4776,6 +4814,8 @@ function render() {
     <h1>Cube Face Solver</h1>
     <p class="subtitle">Build a real, verified turn-by-turn plan for a mosaic of cubes&nbsp;&mdash; no disassembly needed.</p>
 
+    <div id="onlinePanel"></div>
+
     <div id="modeBody"></div>
 
     <div class="panel">
@@ -4796,6 +4836,7 @@ function render() {
     </div>
   `;
 
+  renderOnlinePanel();
   document.getElementById('exportSolveLogBtn').onclick = handleExportSolveLog;
   document.getElementById('saveAsNamedExportBtn').onclick = handleSaveAsNamedExport;
   document.getElementById('savedExportsListArea').innerHTML = buildSavedExportsListHtml();
@@ -5322,6 +5363,7 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
 
     // ── Main import handler ──────────────────────────────────────────────────
     async function handlePdfFile(file) {
+      appState.patternImportName = file.name.replace(/\.pdf$/i, '').replace(/[_\s]+/g, ' ').trim().slice(0, 60) || null; // names the mosaic in My mosaics
       // Check PDF.js is loaded
       if (typeof pdfjsLib === 'undefined') {
         showStatus('PDF library not loaded. Check your internet connection and try reloading the page.', 'error');
@@ -7747,11 +7789,14 @@ function handleSubmitPlan() {
   if (existing && existing.status !== 'running' && existing.placements.length > 0) {
     const placedCount = existing.placements.filter(p => p.placed).length;
     const warning = placedCount > 0
-      ? `This will discard the current plan, including ${placedCount} cube${placedCount === 1 ? '' : 's'} marked as physically placed. Continue?`
+      ? loadOnline()
+        ? `This replaces the mosaic that's open now (${placedCount} cube${placedCount === 1 ? '' : 's'} placed). It stays in My mosaics, so you can open it again. Continue?`
+        : `This will discard the current plan, including ${placedCount} cube${placedCount === 1 ? '' : 's'} marked as physically placed. Continue?`
       : `This will discard the current plan (${existing.placements.length} placement${existing.placements.length === 1 ? '' : 's'}). Continue?`;
     if (typeof confirm === 'function' && !confirm(warning)) return;
   }
   appState.patternPlanRowFilter = null;
+  stashPlanForOnline(existing); // so its last changes still reach My mosaics
   clearPlanRunProgress();
 
   // initPlanRun's buildStartingPool() step fully validates every pool
@@ -7998,7 +8043,8 @@ function handleExportSolveLog() {
 function downloadSavedExportBackup(name) {
   const entry = loadSavedExports().find(e => e.name === name);
   if (!entry) return;
-  const json = JSON.stringify(entry, null, 2);
+  const { onlineId, onlineSha, onlineDirty, ...plain } = entry;
+  const json = JSON.stringify(plain, null, 2);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -8056,7 +8102,7 @@ const PLAN_BACKUP_KIND = 'cube-face-solver-plan-backup';
 const BACKUP_REMINDER_EVERY = 100; // placed cubes between reminders
 
 function buildPlanBackupJson(planState) {
-  const { solveCache, _saveVersion, ...plan } = planState;
+  const { solveCache, _saveVersion, _onlineSha, _onlineDirty, ...plan } = planState;
   return JSON.stringify({ kind: PLAN_BACKUP_KIND, version: 1, savedAt: new Date().toISOString(), plan });
 }
 
@@ -8092,6 +8138,11 @@ function downloadPlanBackup(planState) {
 // has to come from a click, since browsers limit unprompted downloads.
 function renderBackupReminder(slot, planState) {
   if (!slot) return;
+  if (loadOnline()) { // already kept somewhere else, so only speak up when that isn't working
+    const { tone, text } = onlineStatusText();
+    slot.innerHTML = tone === 'bad' ? `<div class="backup-reminder"><span>${escapeHtml(text)}</span></div>` : '';
+    return;
+  }
   const autoSave = autoSaveStatus(planState);
   if (autoSave === 'on') { slot.innerHTML = ''; return; }
   if (autoSave === 'paused' || autoSave === 'failed') { renderAutoSaveNotice(slot, planState); return; }
@@ -8339,6 +8390,7 @@ function restorePlanFromBackupJson(jsonText) {
   const damaged = plan.placements.find(p => !p || !/^[WYROBG]{9}$/.test(p.mosaicPattern) || !isLegalState(p.startStr) || !isLegalState(p.finalStr));
   if (damaged) return { ok: false, error: 'That backup is damaged, so your current progress was left as it is.' };
 
+  if (!onlineApplying) stashPlanForOnline(appState.patternPlanState);
   plan.status = 'done';
   plan.solveQueue = [];
   delete plan.autoSaveId; // an older backup mustn't overwrite newer progress in the auto-save file
@@ -10482,6 +10534,807 @@ function openCubeViewer(placementIndex) {
 }
 
 // =====================================================================
+// ONLINE SAVING (a private GitHub project)
+//
+// Browser storage stays the copy the app works from. This keeps a second
+// copy online, one file per mosaic, so any connected device can open it:
+//   plans/<id>.json  a mosaic being built (same format as a progress backup)
+//   saved/<id>.json  a saved mosaic's cube states
+// GitHub keeps every version of a file. Deleting only marks a file deleted.
+//
+// Each plan and saved mosaic remembers the online version it came from, and
+// GitHub refuses an upload based on any other version. So a device that is
+// behind can't quietly overwrite newer work: it loads the newer copy if it
+// has no changes of its own, and asks if it does.
+// =====================================================================
+
+const ONLINE_STORAGE_KEY = 'cubeFaceSolver.online';
+const ONLINE_OUTBOX_KEY = 'cubeFaceSolver.onlineOutbox';
+const ONLINE_DELAY_MS = 2 * 60 * 1000; // from the first change that isn't online yet
+const ONLINE_API = 'https://api.github.com';
+let onlineFetch = (...args) => fetch(...args);
+
+const onlineUi = {
+  phase: 'idle', // idle | syncing | ok | offline | auth | error
+  message: '', lastAt: null, conflicts: [], newerWaiting: false,
+  mode: null, // setup | rename | delete | versions | deleted
+  target: null, versions: null, notice: '', draftRepo: null, busy: false,
+};
+let onlineSyncing = null;       // the sync in progress, if any
+let onlineTimer = null;
+let onlinePlanChanges = 0;      // counts plan edits, to spot one made during an upload
+let onlineApplying = false;     // true while storing a copy that came from online
+let onlineOutboxMemory = null;  // used if browser storage is too full for the outbox
+const onlineSuperseded = new Set(); // versions this page already replaced; GitHub can list one for a moment after
+const onlineReadCache = new Map();
+
+class OnlineError extends Error {
+  constructor(phase, message, status) { super(message); this.phase = phase; this.status = status; }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function loadOnline() {
+  try {
+    const cfg = JSON.parse(localStorage.getItem(ONLINE_STORAGE_KEY));
+    return cfg && cfg.token && cfg.owner && cfg.repo ? { deletes: {}, meta: {}, ...cfg } : null;
+  } catch (e) { return null; }
+}
+function saveOnline(cfg) {
+  try { localStorage.setItem(ONLINE_STORAGE_KEY, JSON.stringify(cfg)); return true; } catch (e) { return false; }
+}
+function updateOnline(change) { // re-read first, since another tab may have written it
+  const cfg = loadOnline();
+  if (!cfg) return;
+  change(cfg);
+  saveOnline(cfg);
+}
+function newOnlineId() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
+function onlineDeviceName() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Windows/.test(ua) ? 'Windows computer' : /Mac/.test(ua) ? 'Mac' : 'another device';
+}
+
+// ── Talking to GitHub ────────────────────────────────────────────────────────
+async function onlineRequest(cfg, path, { method = 'GET', body, raw = false, allow = [] } = {}) {
+  const abort = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = abort && setTimeout(() => abort.abort(), 60000);
+  let res;
+  try {
+    res = await onlineFetch(`${ONLINE_API}/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}${path}`, {
+      method,
+      cache: 'no-store', // GitHub lets browsers reuse an answer for a minute, which would hide new versions
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(abort ? { signal: abort.signal } : {}),
+    });
+    if (res.ok) return raw ? await res.text() : await res.json();
+  } catch (e) {
+    throw new OnlineError('offline', "Can't reach GitHub right now.");
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  if (allow.includes(res.status)) return null;
+  if (res.status === 401) throw new OnlineError('auth', 'GitHub no longer accepts the access key on this device. It may have expired or been cancelled.', 401);
+  if (res.status === 403 || res.status === 429) {
+    const limited = res.status === 429 || (res.headers && res.headers.get('x-ratelimit-remaining') === '0');
+    if (limited) throw new OnlineError('error', 'GitHub asked the app to slow down. It will try again shortly.', res.status);
+    throw new OnlineError('auth', "The access key isn't allowed to save to this project. It needs Contents set to Read and write.", 403);
+  }
+  if (res.status === 404) throw new OnlineError('auth', "GitHub can't find that project, or the access key doesn't include it.", 404);
+  if (res.status === 409 || res.status === 422) throw new OnlineError('changed', 'The online copy changed during the upload. It will be checked again.', res.status);
+  throw new OnlineError('error', `GitHub had a problem (${res.status}).`, res.status);
+}
+
+async function onlineList(cfg, folder) {
+  const files = await onlineRequest(cfg, `/contents/${folder}`, { allow: [404] }); // 404: nothing saved there yet
+  return (Array.isArray(files) ? files : []).filter(f => f.type === 'file' && /\.json$/.test(f.name))
+    .map(f => ({ id: f.name.replace(/\.json$/, ''), path: `${folder}/${f.name}`, sha: f.sha }));
+}
+
+async function onlineRead(cfg, path, sha, ref) {
+  const key = `${path}@${sha || ref}`;
+  if (onlineReadCache.has(key)) return JSON.parse(onlineReadCache.get(key));
+  const text = await onlineRequest(cfg, `/contents/${path}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`, { raw: true });
+  let parsed;
+  try { parsed = JSON.parse(text); } catch (e) { throw new OnlineError('error', 'A file in your online project is damaged, so it was skipped.'); }
+  if (onlineReadCache.size >= 4) onlineReadCache.delete(onlineReadCache.keys().next().value);
+  onlineReadCache.set(key, text);
+  return parsed;
+}
+
+function toBase64Utf8(text) {
+  const bytes = new TextEncoder().encode(text);
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
+// Every upload is stamped, so no two versions of a file are ever identical.
+async function onlineWrite(cfg, path, content, sha, message) {
+  const stamped = { ...content, uploadedAt: new Date().toISOString(), uploadedFrom: onlineDeviceName(), uploadId: newOnlineId() };
+  const res = await onlineRequest(cfg, `/contents/${path}`, {
+    method: 'PUT',
+    body: { message, content: toBase64Utf8(JSON.stringify(stamped)), ...(sha ? { sha } : {}) },
+  });
+  if (sha) onlineSuperseded.add(sha);
+  rememberOnlineMeta(path, res.content.sha, stamped);
+  return res.content.sha;
+}
+
+// What My mosaics shows, kept so the list doesn't download every mosaic each time.
+function rememberOnlineMeta(path, sha, content) {
+  const isPlan = path.startsWith('plans/');
+  const plan = content.plan;
+  const meta = { sha, deleted: !!content.deletedAt, at: content.uploadedAt || content.savedAt || null, from: content.uploadedFrom || '' };
+  if (isPlan && plan && Array.isArray(plan.placements)) {
+    meta.name = plan.onlineName || 'Mosaic';
+    meta.total = plan.placements.length;
+    meta.placed = plan.placements.filter(p => p.placed).length;
+    try { meta.thumb = buildSavedExportThumbnailImgHtml({ name: meta.name, thumbnailSource: { targetsInput: plan.targetsInput, mosaicWidth: Number(plan.mosaicWidth) } }); } catch (e) { /* no preview */ }
+  } else {
+    meta.name = content.name || 'Mosaic';
+    meta.total = Array.isArray(content.lines) ? content.lines.length : 0;
+  }
+  updateOnline(cfg => { cfg.meta[path] = meta; });
+}
+
+// ── What counts as a change ──────────────────────────────────────────────────
+function exportContent(e) {
+  return { name: e.name, savedAt: e.savedAt, lines: e.lines, thumbnailSource: e.thumbnailSource || null, positions: e.positions || null, sourceGeometry: e.sourceGeometry || null };
+}
+const exportKey = e => JSON.stringify(exportContent(e));
+function planKey(plan) {
+  const { solveCache, _saveVersion, _onlineSha, _onlineDirty, autoSaveId, lastBackupPlacedCount, ...rest } = plan;
+  // Two devices can hold the same plan with its fields in a different order.
+  return JSON.stringify(rest, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v));
+}
+
+// Called by saveSavedExports() with the list about to be stored.
+function noteExportChanges(list) {
+  if (onlineApplying) return;
+  const before = new Map(loadSavedExports().filter(e => e.onlineId).map(e => [e.onlineId, e]));
+  list.forEach(e => {
+    const old = e.onlineId && before.get(e.onlineId);
+    if (old && exportKey(old) !== exportKey(e)) e.onlineDirty = true;
+  });
+  scheduleOnlineSync();
+}
+// Called by savePlanRunProgress() before the plan is stored.
+function notePlanChange(plan) {
+  if (onlineApplying || plan.status !== 'done' || !plan.placements.length) return;
+  if (loadOnline()) giveOnlineIdentity(plan);
+  if (!plan.onlineId) return;
+  plan._onlineDirty = true;
+  onlinePlanChanges++;
+  scheduleOnlineSync();
+}
+function giveOnlineIdentity(plan) {
+  if (!plan.onlineId) plan.onlineId = newOnlineId();
+  if (!plan.onlineName) {
+    plan.onlineName = appState.patternImportName || `Mosaic ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  }
+}
+function noteExportDeleted(entry) {
+  if (entry && entry.onlineId) updateOnline(cfg => { cfg.deletes[entry.onlineId] = true; });
+  scheduleOnlineSync();
+}
+
+function storePlanQuietly(plan) {
+  if (plan !== appState.patternPlanState) return true;
+  onlineApplying = true;
+  try { return savePlanRunProgress(plan); } finally { onlineApplying = false; }
+}
+function storeExportsQuietly(list) {
+  onlineApplying = true;
+  try { return saveSavedExports(list); } finally { onlineApplying = false; }
+}
+
+// ── The outbox: a plan replaced on screen before its last changes uploaded ───
+function loadOutbox() {
+  if (onlineOutboxMemory) return onlineOutboxMemory;
+  try { return JSON.parse(localStorage.getItem(ONLINE_OUTBOX_KEY)) || []; } catch (e) { return []; }
+}
+function saveOutbox(items) {
+  try {
+    if (items.length) localStorage.setItem(ONLINE_OUTBOX_KEY, JSON.stringify(items));
+    else localStorage.removeItem(ONLINE_OUTBOX_KEY);
+    onlineOutboxMemory = null;
+  } catch (e) { onlineOutboxMemory = items; }
+}
+function stashPlanForOnline(plan) {
+  if (!loadOnline() || !plan || plan.status !== 'done' || !plan.placements || !plan.placements.length) return;
+  if (plan.onlineId && !plan._onlineDirty) return;
+  giveOnlineIdentity(plan);
+  saveOutbox([...loadOutbox(), { id: plan.onlineId, sha: plan._onlineSha || null, content: JSON.parse(buildPlanBackupJson(plan)) }]);
+  scheduleOnlineSync();
+}
+
+// ── Syncing ──────────────────────────────────────────────────────────────────
+function onlineModalOpen() { return !!document.querySelector('.cube-viewer-overlay'); }
+function onlineTyping() {
+  const el = document.activeElement;
+  return !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(checkbox|radio|file)$/.test(el.type || ''));
+}
+function onlinePlanRunning() { const p = appState.patternPlanState; return !!p && p.status === 'running'; }
+function onlinePendingCount() {
+  const cfg = loadOnline();
+  if (!cfg) return 0;
+  const plan = appState.patternPlanState;
+  return loadOutbox().length + Object.keys(cfg.deletes).length
+    + loadSavedExports().filter(e => !e.onlineId || !e.onlineSha || e.onlineDirty).length
+    + (plan && plan.status === 'done' && plan.placements.length && (!plan.onlineId || !plan._onlineSha || plan._onlineDirty) ? 1 : 0);
+}
+
+function scheduleOnlineSync(delay = ONLINE_DELAY_MS) {
+  if (!loadOnline()) return;
+  if (!onlineTimer) onlineTimer = setTimeout(() => { onlineTimer = null; autoSyncOnline(); }, delay);
+  renderOnlineStatus();
+}
+
+// Syncs nobody asked for wait until an action in My mosaics has finished.
+function autoSyncOnline() {
+  if (onlineUi.busy) scheduleOnlineSync(5000);
+  else syncOnline();
+}
+
+// One sync at a time, in this tab and, where the browser supports it, across tabs.
+function syncOnline() {
+  if (onlineSyncing) return onlineSyncing;
+  if (!loadOnline()) return Promise.resolve(false);
+  if (onlinePlanRunning()) { scheduleOnlineSync(15000); return Promise.resolve(false); } // solving refers to saved mosaics by line number, so leave them alone
+  clearTimeout(onlineTimer);
+  onlineTimer = null;
+  onlineUi.phase = 'syncing';
+  renderOnlineStatus();
+  const locks = typeof navigator !== 'undefined' && navigator.locks;
+  const run = () => (locks ? locks.request('cubeFaceSolver.online', runOnlineSync) : runOnlineSync());
+  onlineSyncing = run().then(() => {
+    onlineUi.phase = 'ok'; onlineUi.message = ''; onlineUi.lastAt = new Date();
+    return true;
+  }, (e) => {
+    onlineUi.phase = e.phase === 'changed' ? 'error' : (e.phase || 'error');
+    onlineUi.message = e.phase ? e.message : 'Something went wrong while saving online.';
+    if (!e.phase && typeof console !== 'undefined') console.error(e);
+    return false;
+  }).then((ok) => {
+    onlineSyncing = null;
+    if (onlineUi.phase !== 'auth' && (!ok || (onlinePendingCount() && !onlineUi.conflicts.length))) scheduleOnlineSync();
+    renderOnlinePanel();
+    refreshAutoSaveUi();
+    return ok;
+  });
+  return onlineSyncing;
+}
+
+async function runOnlineSync() {
+  const cfg = loadOnline();
+  if (!cfg) return;
+  let [plans, saved] = await Promise.all([onlineList(cfg, 'plans'), onlineList(cfg, 'saved')]);
+  const conflicts = [];
+  if (loadOutbox().length) {
+    await sendOutbox(cfg, plans);
+    plans = await onlineList(cfg, 'plans');
+  }
+  const changed = await syncExports(cfg, saved, conflicts);
+  await syncCurrentPlan(cfg, plans, conflicts);
+  onlineUi.conflicts = conflicts;
+  // Look up any mosaic the list hasn't described yet, and forget any that are gone.
+  for (const f of plans) {
+    const known = loadOnline() && loadOnline().meta[f.path];
+    if (!known || (known.sha !== f.sha && !onlineSuperseded.has(f.sha))) {
+      try { rememberOnlineMeta(f.path, f.sha, await onlineRead(cfg, f.path, f.sha)); } catch (e) { if (e.phase !== 'error') throw e; }
+    }
+  }
+  if (changed && !onlineModalOpen() && !onlineTyping()) render();
+}
+
+async function sendOutbox(cfg, plans) {
+  for (const item of loadOutbox()) {
+    const remote = plans.find(f => f.id === item.id);
+    // Someone else moved this mosaic on since, so keep these changes as a copy.
+    const moved = remote && remote.sha !== item.sha && !onlineSuperseded.has(remote.sha);
+    if (moved) {
+      item.content.plan.onlineId = newOnlineId();
+      item.content.plan.onlineName = `${item.content.plan.onlineName} (copy from ${onlineDeviceName()})`;
+    }
+    const id = item.content.plan.onlineId;
+    await onlineWrite(cfg, `plans/${id}.json`, item.content, moved ? null : (remote ? item.sha : null), planMessage(item.content.plan));
+    saveOutbox(loadOutbox().filter(x => JSON.stringify(x.content.savedAt) !== JSON.stringify(item.content.savedAt) || x.id !== item.id));
+  }
+}
+
+const planMessage = plan => `${plan.onlineName}: ${plan.placements.filter(p => p.placed).length} of ${plan.placements.length} placed (${onlineDeviceName()})`;
+const exportMessage = e => `Saved mosaic ${e.name}: ${e.lines.length} cubes (${onlineDeviceName()})`;
+
+function validOnlineExport(c) {
+  return c && typeof c.name === 'string' && c.name && Array.isArray(c.lines) && c.lines.every(l => typeof l === 'string' && /^[URFDLB]{54}$/.test(l));
+}
+function uniqueExportName(name, list, skipId) {
+  let out = name;
+  for (let n = 2; list.some(e => e.onlineId !== skipId && e.name === out); n++) out = `${name} (${n})`;
+  return out;
+}
+
+// Puts an online copy into this browser's list. Returns false if it won't fit.
+function placeOnlineExport(id, sha, content) {
+  const list = loadSavedExports();
+  const i = list.findIndex(e => e.onlineId === id);
+  const name = uniqueExportName(content.name, list, id);
+  const shown = content.thumbnailSource;
+  if (shown) shown.mosaicWidth = Number(shown.mosaicWidth) || null;
+  const entry = { ...exportContent(content), name, onlineId: id, onlineSha: sha, ...(name !== content.name ? { onlineDirty: true } : {}) };
+  if (i >= 0) {
+    appState.patternStartRows.forEach(row => { if (row.exportName === list[i].name) row.exportName = name; });
+    list[i] = entry;
+  } else {
+    if (list.length >= 50) return false;
+    if (!list.length && !appState.patternPlanState) appState.patternStartRowsDefaultApplied = false; // first saved mosaic here: offer it as the starting source
+    list.push(entry);
+    list.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+  }
+  if (storeExportsQuietly(list)) return true;
+  showStorageWarning(`⚠ "${content.name}" is safe online, but this browser doesn't have room to load it.`);
+  return false;
+}
+function patchExport(id, change) {
+  const list = loadSavedExports();
+  const entry = list.find(e => e.onlineId === id);
+  if (!entry) return;
+  change(entry);
+  storeExportsQuietly(list);
+}
+async function uploadExport(cfg, entry, sha) {
+  const key = exportKey(entry);
+  const newSha = await onlineWrite(cfg, `saved/${entry.onlineId}.json`, exportContent(entry), sha, exportMessage(entry));
+  patchExport(entry.onlineId, e => { e.onlineSha = newSha; if (exportKey(e) === key) delete e.onlineDirty; });
+}
+
+async function syncExports(cfg, files, conflicts) {
+  let changed = false;
+  for (const f of files) {
+    if (loadOnline().deletes[f.id]) {
+      const content = await onlineRead(cfg, f.path, f.sha);
+      if (!content.deletedAt) await onlineWrite(cfg, f.path, { ...content, deletedAt: new Date().toISOString() }, f.sha, `Deleted saved mosaic ${content.name}`);
+      updateOnline(c => { delete c.deletes[f.id]; });
+      continue;
+    }
+    const entry = loadSavedExports().find(e => e.onlineId === f.id);
+    if (entry && (f.sha === entry.onlineSha || onlineSuperseded.has(f.sha))) {
+      if (entry.onlineDirty) await uploadExport(cfg, entry, entry.onlineSha);
+      continue;
+    }
+    const meta = loadOnline().meta[f.path];
+    if (!entry && meta && meta.deleted && meta.sha === f.sha) continue;
+    let content;
+    try { content = await onlineRead(cfg, f.path, f.sha); } catch (e) { if (e.phase === 'error') continue; throw e; }
+    rememberOnlineMeta(f.path, f.sha, content);
+    if (!validOnlineExport(content)) continue;
+    if (entry) {
+      if (content.deletedAt) {
+        if (entry.onlineDirty) await uploadExport(cfg, entry, f.sha); // changed here since, so keep it
+        else { storeExportsQuietly(loadSavedExports().filter(e => e.onlineId !== f.id)); changed = true; }
+      } else if (exportKey(content) === exportKey(entry)) {
+        patchExport(f.id, e => { e.onlineSha = f.sha; delete e.onlineDirty; });
+      } else if (!entry.onlineDirty) {
+        changed = placeOnlineExport(f.id, f.sha, content) || changed;
+      } else {
+        conflicts.push({ kind: 'saved', id: f.id, path: f.path, sha: f.sha, name: entry.name, online: content,
+          here: `${entry.lines.length} cubes`, there: `${content.lines.length} cubes, saved from ${content.uploadedFrom || 'another device'} ${onlineWhen(content.uploadedAt)}` });
+      }
+    } else if (!content.deletedAt) {
+      // The same mosaic restored from a file on both devices is one mosaic, not two.
+      const list = loadSavedExports();
+      const twin = list.find(e => !e.onlineId && e.name === content.name && JSON.stringify(e.lines) === JSON.stringify(content.lines));
+      if (twin) {
+        twin.onlineId = f.id; twin.onlineSha = f.sha;
+        if (exportKey(twin) !== exportKey(content)) twin.onlineDirty = true;
+        storeExportsQuietly(list);
+      } else changed = placeOnlineExport(f.id, f.sha, content) || changed;
+    }
+  }
+  updateOnline(c => { Object.keys(c.deletes).forEach(id => { if (!files.some(f => f.id === id)) delete c.deletes[id]; }); });
+  // Anything only in this browser goes up.
+  const list = loadSavedExports();
+  if (list.some(e => !e.onlineId)) {
+    list.forEach(e => { if (!e.onlineId) e.onlineId = newOnlineId(); });
+    if (!storeExportsQuietly(list)) throw new OnlineError('error', "This browser's storage is full, so saved mosaics couldn't be put online.");
+  }
+  for (const entry of list) {
+    if (!files.some(f => f.id === entry.onlineId) && !(entry.onlineSha && !entry.onlineDirty && loadOnline().meta[`saved/${entry.onlineId}.json`]?.sha === entry.onlineSha && onlineRecent(entry))) {
+      await uploadExport(cfg, entry, null);
+    }
+  }
+  return changed;
+}
+// A file uploaded moments ago can be missing from GitHub's next listing.
+function onlineRecent(entry) {
+  const meta = loadOnline().meta[`saved/${entry.onlineId}.json`];
+  return !!(meta && meta.at && Date.now() - Date.parse(meta.at) < 60000);
+}
+
+async function uploadPlan(cfg, plan, sha) {
+  const before = onlinePlanChanges;
+  const newSha = await onlineWrite(cfg, `plans/${plan.onlineId}.json`, JSON.parse(buildPlanBackupJson(plan)), sha, planMessage(plan));
+  plan._onlineSha = newSha;
+  if (onlinePlanChanges === before) plan._onlineDirty = false;
+  // Replaced on screen mid-upload: its outbox copy must build on this version.
+  saveOutboxBase(plan.onlineId, sha, newSha);
+  storePlanQuietly(plan);
+}
+function saveOutboxBase(id, oldSha, newSha) {
+  const box = loadOutbox();
+  if (!box.some(x => x.id === id && x.sha === (oldSha || null))) return;
+  saveOutbox(box.map(x => (x.id === id && x.sha === (oldSha || null) ? { ...x, sha: newSha } : x)));
+}
+
+async function syncCurrentPlan(cfg, files, conflicts) {
+  const plan = appState.patternPlanState;
+  onlineUi.newerWaiting = false;
+  if (!plan || plan.status !== 'done' || !plan.placements.length) return;
+  if (!plan.onlineId) { giveOnlineIdentity(plan); plan._onlineDirty = true; storePlanQuietly(plan); }
+  const f = files.find(x => x.id === plan.onlineId);
+  if (!f) {
+    const meta = loadOnline().meta[`plans/${plan.onlineId}.json`];
+    const justSent = plan._onlineSha && meta && meta.sha === plan._onlineSha && Date.now() - Date.parse(meta.at) < 60000;
+    if (justSent && !plan._onlineDirty) return;
+    return uploadPlan(cfg, plan, justSent ? plan._onlineSha : null);
+  }
+  if (f.sha === plan._onlineSha || onlineSuperseded.has(f.sha)) {
+    if (plan._onlineDirty) await uploadPlan(cfg, plan, plan._onlineSha);
+    return;
+  }
+  const content = await onlineRead(cfg, f.path, f.sha);
+  rememberOnlineMeta(f.path, f.sha, content);
+  if (plan !== appState.patternPlanState) return;
+  if (content.deletedAt) { // deleted elsewhere: leave it open here, and only put it back if it changes
+    if (plan._onlineDirty) return uploadPlan(cfg, plan, f.sha);
+    plan._onlineSha = f.sha;
+    storePlanQuietly(plan);
+  } else if (content.plan && planKey(content.plan) === planKey(plan)) {
+    plan._onlineSha = f.sha; plan._onlineDirty = false;
+    storePlanQuietly(plan);
+  } else if (plan._onlineSha && !plan._onlineDirty) {
+    if (onlineModalOpen() || onlineTyping()) { onlineUi.newerWaiting = true; return; } // an open walkthrough is working from the old copy
+    const result = adoptOnlinePlan(content, f.sha);
+    if (!result.ok) throw new OnlineError('error', result.error);
+    onlineUi.notice = `Loaded newer progress from ${content.uploadedFrom || 'another device'}: ${result.placed} of ${result.total} cubes placed.`;
+    render();
+  } else {
+    const placed = p => `${p.placements.filter(x => x.placed).length} of ${p.placements.length} placed`;
+    conflicts.push({ kind: 'plans', id: f.id, path: f.path, sha: f.sha, name: plan.onlineName, online: content,
+      here: placed(plan), there: `${placed(content.plan)}, saved from ${content.uploadedFrom || 'another device'} ${onlineWhen(content.uploadedAt)}` });
+  }
+}
+
+function adoptOnlinePlan(content, sha) {
+  if (onlinePlanRunning()) return { ok: false, error: 'Wait until the plan has finished being worked out, then try again.' };
+  onlineApplying = true;
+  try {
+    const result = restorePlanFromBackupJson(JSON.stringify(content));
+    if (result.ok) {
+      const plan = appState.patternPlanState;
+      plan._onlineSha = sha;
+      plan._onlineDirty = false;
+      if (!savePlanRunProgress(plan)) result.stored = false;
+    }
+    return result;
+  } finally { onlineApplying = false; }
+}
+
+// ── Things the person asks for ───────────────────────────────────────────────
+async function withOnline(task) {
+  if (onlineUi.busy) return;
+  if (onlinePlanRunning()) { onlineUi.notice = 'Wait until the plan has finished being worked out, then try again.'; renderOnlinePanel(); return; }
+  onlineUi.busy = true;
+  onlineUi.notice = '';
+  renderOnlinePanel();
+  try {
+    if (onlineSyncing) await onlineSyncing;
+    await task(loadOnline());
+  } catch (e) {
+    if (!e.phase && typeof console !== 'undefined') console.error(e);
+    onlineUi.notice = e.phase ? e.message : 'That didn\'t work. Try again.';
+  }
+  onlineUi.busy = false;
+  renderOnlinePanel();
+}
+
+async function connectOnline(repoText, token) {
+  const match = repoText.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/(\.git)?\/*$/, '').match(/^([\w.-]+)\/([\w.-]+)$/);
+  if (!match) throw new OnlineError('error', 'Enter the project as username/project, like bda611/cube-mosaic-saves.');
+  token = token.trim();
+  if (!/^github_pat_\w+$/.test(token)) throw new OnlineError('error', 'That isn\'t a fine-grained access key. Those start with "github_pat_" and can be limited to one project.');
+  const cfg = { token, owner: match[1], repo: match[2], deletes: {}, meta: {} };
+  const repo = await onlineRequest(cfg, '');
+  if (!repo.private) throw new OnlineError('error', 'That project is public, so anyone could see your mosaics. Make it private on GitHub, then try again.');
+  // Saving one small file proves the key can write, before anything relies on it.
+  await onlineRequest(cfg, `/contents/devices/${newOnlineId()}.json`, {
+    method: 'PUT', body: { message: `Connected ${onlineDeviceName()}`, content: toBase64Utf8(JSON.stringify({ device: onlineDeviceName(), connectedAt: new Date().toISOString() })) },
+  });
+  const old = onlineLastProject();
+  if (old && old !== `${cfg.owner}/${cfg.repo}`.toLowerCase()) forgetOnlineVersions(); // a different project knows none of these versions
+  if (!saveOnline(cfg)) throw new OnlineError('error', "This browser's storage is full or blocked, so it can't stay connected.");
+  try { localStorage.setItem(`${ONLINE_STORAGE_KEY}Project`, `${cfg.owner}/${cfg.repo}`.toLowerCase()); } catch (e) { /* only matters when switching projects */ }
+}
+function onlineLastProject() { try { return localStorage.getItem(`${ONLINE_STORAGE_KEY}Project`); } catch (e) { return null; } }
+function forgetOnlineVersions() {
+  const list = loadSavedExports();
+  list.forEach(e => { delete e.onlineId; delete e.onlineSha; delete e.onlineDirty; });
+  storeExportsQuietly(list);
+  const plan = appState.patternPlanState;
+  if (plan) { delete plan.onlineId; delete plan._onlineSha; delete plan._onlineDirty; storePlanQuietly(plan); }
+}
+function disconnectOnline() {
+  clearTimeout(onlineTimer);
+  onlineTimer = null;
+  try { localStorage.removeItem(ONLINE_STORAGE_KEY); } catch (e) { /* ignore */ }
+  Object.assign(onlineUi, { phase: 'idle', message: '', lastAt: null, conflicts: [], mode: null, target: null, versions: null, notice: 'Disconnected. Your mosaics are still in this browser and online.' });
+}
+
+async function latestOnlineFile(cfg, path) {
+  const [folder] = path.split('/');
+  const f = (await onlineList(cfg, folder)).find(x => x.path === path);
+  if (!f) throw new OnlineError('error', "That mosaic isn't in your online project any more.");
+  return f;
+}
+
+async function openOnlineMosaic(cfg, path) {
+  if (onlinePendingCount()) await syncOnline();
+  const f = await latestOnlineFile(cfg, path);
+  const content = await onlineRead(cfg, f.path, f.sha);
+  stashPlanForOnline(appState.patternPlanState); // anything not uploaded yet still goes up
+  const result = adoptOnlinePlan(content, f.sha);
+  if (!result.ok) throw new OnlineError('error', result.error);
+  onlineUi.conflicts = onlineUi.conflicts.filter(c => c.kind !== 'plans');
+  onlineUi.notice = `Opened ${appState.patternPlanState.onlineName}: ${result.placed} of ${result.total} cubes placed.${result.stored ? '' : " This browser's storage is full, so it won't stay open after a reload."}`;
+  render();
+}
+
+async function renameOnlineMosaic(cfg, path, name) {
+  const plan = appState.patternPlanState;
+  if (plan && path === `plans/${plan.onlineId}.json`) {
+    plan.onlineName = name;
+    savePlanRunProgress(plan);
+    await syncOnline();
+    return;
+  }
+  const f = await latestOnlineFile(cfg, path);
+  const content = await onlineRead(cfg, f.path, f.sha);
+  const old = content.plan.onlineName;
+  content.plan.onlineName = name;
+  await onlineWrite(cfg, f.path, content, f.sha, `Renamed ${old} to ${name}`);
+}
+
+async function setOnlineDeleted(cfg, path, deleted) {
+  const f = await latestOnlineFile(cfg, path);
+  const { deletedAt, ...content } = await onlineRead(cfg, f.path, f.sha);
+  const name = content.name || (content.plan && content.plan.onlineName);
+  await onlineWrite(cfg, f.path, deleted ? { ...content, deletedAt: new Date().toISOString() } : content, f.sha, `${deleted ? 'Deleted' : 'Brought back'} ${name}`);
+  onlineUi.notice = `${deleted ? 'Deleted' : 'Brought back'} ${name}.${deleted ? ' You can bring it back from Deleted mosaics.' : ''}`;
+  if (!deleted) await syncOnline();
+}
+
+async function loadOnlineVersions(cfg, path) {
+  const commits = await onlineRequest(cfg, `/commits?path=${encodeURIComponent(path)}&per_page=100`);
+  onlineUi.versions = commits.map(c => ({ ref: c.sha, at: c.commit.committer.date, text: c.commit.message.split('\n')[0] }));
+}
+
+// Going back adds the old version on top, so the one being left is kept too.
+async function restoreOnlineVersion(cfg, path, ref) {
+  if (!(await syncOnline())) throw new OnlineError('error', onlineUi.message || "Couldn't save your latest changes first, so nothing was changed.");
+  const { deletedAt, ...content } = await onlineRead(cfg, path, null, ref);
+  const f = await latestOnlineFile(cfg, path);
+  const isPlan = path.startsWith('plans/');
+  if (isPlan ? !(content.plan && Array.isArray(content.plan.placements)) : !validOnlineExport(content)) throw new OnlineError('error', 'That version is damaged, so nothing was changed.');
+  const when = onlineUi.versions && (onlineUi.versions.find(v => v.ref === ref) || {}).at;
+  const sha = await onlineWrite(cfg, path, content, f.sha, `Went back to the version from ${when || ref.slice(0, 7)}`);
+  const plan = appState.patternPlanState;
+  if (isPlan && plan && path === `plans/${plan.onlineId}.json`) {
+    const result = adoptOnlinePlan(content, sha);
+    if (!result.ok) throw new OnlineError('error', result.error);
+  } else if (!isPlan) placeOnlineExport(path.slice(6, -5), sha, content);
+  Object.assign(onlineUi, { mode: null, target: null, versions: null, notice: `Went back to the version from ${onlineWhen(when)}.` });
+  render();
+}
+
+// Whichever copy isn't picked is still uploaded first, so it stays under Versions.
+async function resolveOnlineConflict(cfg, conflict, keep) {
+  const isPlan = conflict.kind === 'plans';
+  const plan = appState.patternPlanState;
+  const entry = isPlan ? null : loadSavedExports().find(e => e.onlineId === conflict.id);
+  if (isPlan ? !(plan && plan.onlineId === conflict.id) : !entry) return void await syncOnline();
+  if (isPlan) await uploadPlan(cfg, plan, conflict.sha);
+  else await uploadExport(cfg, entry, conflict.sha);
+  if (keep === 'online') {
+    const mine = isPlan ? plan._onlineSha : loadSavedExports().find(e => e.onlineId === conflict.id).onlineSha;
+    const sha = await onlineWrite(cfg, conflict.path, conflict.online, mine, `Kept the online copy of ${conflict.name}`);
+    if (isPlan) {
+      const result = adoptOnlinePlan(conflict.online, sha);
+      if (!result.ok) throw new OnlineError('error', result.error);
+    } else placeOnlineExport(conflict.id, sha, conflict.online);
+  }
+  onlineUi.conflicts = onlineUi.conflicts.filter(c => c !== conflict);
+  onlineUi.notice = `Kept ${keep === 'online' ? 'the online copy' : "this device's copy"}. The other one is under Versions.`;
+  render();
+}
+
+// ── The My mosaics panel ─────────────────────────────────────────────────────
+function onlineWhen(iso) {
+  const d = new Date(iso);
+  if (!iso || isNaN(d)) return 'an unknown time';
+  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+function onlineStatusText() {
+  const pending = onlinePendingCount();
+  if (onlineUi.phase === 'syncing') return { tone: 'dim', text: 'Saving online…' };
+  if (onlineUi.phase === 'auth') return { tone: 'bad', text: `Not saving online. ${onlineUi.message} Your progress is still in this browser.` };
+  if (onlineUi.conflicts.length) return { tone: 'bad', text: 'Not saved yet: choose which copy to keep.' };
+  if (onlineUi.newerWaiting) return { tone: 'bad', text: 'Another device saved newer progress. Close the cube window to load it.' };
+  if (onlineUi.phase === 'offline' || onlineUi.phase === 'error') return { tone: 'bad', text: `${onlineUi.message} ${pending ? 'Your changes are in this browser and will upload' : 'It will check again'} automatically.` };
+  if (pending) return { tone: 'dim', text: 'Not saved online yet. Uploads within 2 minutes.' };
+  return { tone: 'good', text: onlineUi.lastAt ? `Saved online at ${onlineUi.lastAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : 'Connected.' };
+}
+function renderOnlineStatus() {
+  const el = document.getElementById('onlineStatus');
+  if (!el) return;
+  const { tone, text } = onlineStatusText();
+  el.className = `online-status ${tone}`;
+  el.textContent = text;
+}
+
+function onlineSetupHtml() {
+  const host = typeof location !== 'undefined' && /^([\w-]+)\.github\.io$/.exec(location.hostname || '');
+  const repo = onlineUi.draftRepo ?? (onlineLastProject() || (host ? `${host[1]}/cube-mosaic-saves` : ''));
+  if (onlineUi.mode !== 'setup') {
+    return `<p class="panel-desc">Your mosaics are only in this browser. Save them to a private project in your GitHub account to open them on any device.</p>
+      <button class="secondary-btn online-primary" data-online="setup">Set up online saving</button>`;
+  }
+  return `<ol class="online-steps">
+      <li><a href="https://github.com/new?name=cube-mosaic-saves&amp;visibility=private" target="_blank" rel="noopener noreferrer">Create a project on GitHub</a> named <strong>cube-mosaic-saves</strong> and set it to <strong>Private</strong>. Skip this if you already have it.</li>
+      <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create an access key</a>. Under Repository access, choose <strong>Only select repositories</strong> and pick cube-mosaic-saves. Under Permissions, add <strong>Contents</strong> and set it to <strong>Read and write</strong>.</li>
+      <li>Copy the key and paste it here. It works like a password, so don't share it.</li>
+    </ol>
+    <label class="online-label" for="onlineRepo">GitHub project</label>
+    <input class="pattern-input" id="onlineRepo" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="username/cube-mosaic-saves" value="${escapeHtml(repo)}">
+    <label class="online-label" for="onlineToken">Access key</label>
+    <input class="pattern-input" id="onlineToken" type="password" autocomplete="off" placeholder="github_pat_…">
+    <div class="online-row"><button class="secondary-btn online-primary" data-online="connect" ${onlineUi.busy ? 'disabled' : ''}>${onlineUi.busy ? 'Connecting…' : 'Connect'}</button>
+    <button class="secondary-btn" data-online="cancel">Cancel</button></div>`;
+}
+
+function onlineVersionsHtml(path) {
+  if (onlineUi.mode !== 'versions' || onlineUi.target !== path) return '';
+  const list = onlineUi.versions;
+  return `<div class="online-versions">${!list ? 'Loading versions…' : list.map((v, i) => `
+    <div class="online-version"><span>${escapeHtml(onlineWhen(v.at))}<small>${escapeHtml(v.text)}</small></span>
+    ${i === 0 ? '<small>Latest</small>' : `<button class="secondary-btn" data-online="goBack" data-ref="${escapeHtml(v.ref)}" data-path="${escapeHtml(path)}">Go back to this</button>`}</div>`).join('')}
+    <button class="secondary-btn" data-online="cancel">Close</button></div>`;
+}
+
+function onlineMosaicHtml([path, m]) {
+  const plan = appState.patternPlanState;
+  const isOpen = !!plan && path === `plans/${plan.onlineId}.json`;
+  const p = `data-path="${escapeHtml(path)}"`;
+  const here = onlineUi.target === path;
+  let actions;
+  if (here && onlineUi.mode === 'rename') {
+    actions = `<input class="pattern-input" id="onlineRename" type="text" aria-label="New name" value="${escapeHtml(m.name)}">
+      <button class="secondary-btn" data-online="saveName" ${p}>Save name</button><button class="secondary-btn" data-online="cancel">Cancel</button>`;
+  } else if (here && onlineUi.mode === 'delete') {
+    actions = `<span>Delete ${escapeHtml(m.name)} on every device? You can bring it back later.</span>
+      <button class="secondary-btn" data-online="confirmDelete" ${p}>Delete</button><button class="secondary-btn" data-online="cancel">Cancel</button>`;
+  } else {
+    actions = `${isOpen ? '<span class="online-open">Open now</span>' : `<button class="secondary-btn" data-online="open" ${p}>Open</button>`}
+      <button class="secondary-btn" data-online="versions" ${p}>Versions</button>
+      <button class="secondary-btn" data-online="rename" ${p}>Rename</button>
+      ${isOpen ? '' : `<button class="secondary-btn" data-online="delete" ${p}>Delete</button>`}`;
+  }
+  return `<div class="online-mosaic">
+    <div class="online-thumb">${m.thumb || ''}</div>
+    <div class="online-info"><strong>${escapeHtml(m.name)}</strong>
+      <small>${m.placed} of ${m.total} placed &middot; ${escapeHtml(onlineWhen(m.at))}${m.from ? ` from ${escapeHtml(m.from)}` : ''}</small>
+      <div class="online-row">${actions}</div></div></div>${onlineVersionsHtml(path)}`;
+}
+
+function onlineConnectedHtml(cfg) {
+  const all = Object.entries(cfg.meta);
+  const plans = all.filter(([path, m]) => path.startsWith('plans/') && !m.deleted).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)));
+  const deleted = all.filter(([, m]) => m.deleted);
+  const savedVersions = onlineUi.mode === 'versions' && onlineUi.target.startsWith('saved/');
+  return `<div class="online-row online-top"><span id="onlineStatus" role="status"></span>
+      <button class="secondary-btn" data-online="sync">Save now</button></div>
+    ${onlineUi.conflicts.map((c, i) => `<div class="online-conflict"><strong>${escapeHtml(c.name)} was changed on two devices.</strong>
+      <span>This device: ${escapeHtml(c.here)}.</span><span>Online: ${escapeHtml(c.there)}.</span>
+      <div class="online-row"><button class="secondary-btn" data-online="keep" data-keep="device" data-index="${i}">Keep this device's</button>
+      <button class="secondary-btn" data-online="keep" data-keep="online" data-index="${i}">Keep the online one</button></div>
+      <small>The other copy stays under Versions.</small></div>`).join('')}
+    ${plans.length ? plans.map(onlineMosaicHtml).join('') : '<p class="panel-desc">Mosaics you build will show up here.</p>'}
+    ${savedVersions ? `<div class="online-info"><strong>Versions of ${escapeHtml((cfg.meta[onlineUi.target] || {}).name || 'saved mosaic')}</strong></div>${onlineVersionsHtml(onlineUi.target)}` : ''}
+    ${onlineUi.mode === 'deleted' ? `<div class="online-versions">${deleted.map(([path, m]) => `<div class="online-version"><span>${escapeHtml(m.name)}<small>${path.startsWith('plans/') ? 'Mosaic being built' : 'Saved cube states'}, ${m.total} cubes</small></span>
+      <button class="secondary-btn" data-online="undelete" data-path="${escapeHtml(path)}">Bring back</button></div>`).join('')}<button class="secondary-btn" data-online="cancel">Close</button></div>` : ''}
+    <div class="online-row online-foot"><span>Saved to ${escapeHtml(cfg.owner)}/${escapeHtml(cfg.repo)}, with the saved cube states below.</span>
+      ${deleted.length && onlineUi.mode !== 'deleted' ? `<button class="secondary-btn" data-online="showDeleted">Deleted mosaics (${deleted.length})</button>` : ''}
+      <button class="secondary-btn" data-online="disconnect">${onlineUi.phase === 'auth' ? 'Enter a new key' : 'Disconnect this device'}</button></div>`;
+}
+
+function renderOnlinePanel() {
+  const el = document.getElementById('onlinePanel');
+  if (!el) return;
+  const cfg = loadOnline();
+  // Keep a half-typed key or name when something else refreshes the panel.
+  const kept = ['onlineToken', 'onlineRename'].map(id => [id, document.getElementById(id)]).filter(([, x]) => x).map(([id, x]) => [id, x.value, x === document.activeElement]);
+  el.innerHTML = `<h2 class="section-heading">My mosaics</h2><div class="panel online-panel">
+    ${onlineUi.notice ? `<div class="online-notice" role="status">${escapeHtml(onlineUi.notice)}</div>` : ''}
+    ${cfg ? onlineConnectedHtml(cfg) : onlineSetupHtml()}</div>`;
+  kept.forEach(([id, value, focused]) => { const x = document.getElementById(id); if (x) { x.value = value; if (focused) x.focus(); } });
+  if (cfg) renderOnlineStatus();
+  el.querySelectorAll('[data-online]').forEach(btn => {
+    if (cfg && onlineUi.busy) btn.disabled = true;
+    btn.onclick = () => handleOnlineAction(btn.dataset);
+  });
+}
+
+function handleOnlineAction({ online: action, path, ref, keep, index }) {
+  const show = (mode, target = null) => { Object.assign(onlineUi, { mode, target, versions: null, notice: '' }); renderOnlinePanel(); };
+  if (action === 'setup') return show('setup');
+  if (action === 'cancel') return show(null);
+  if (action === 'rename' || action === 'delete') return show(action, path);
+  if (action === 'showDeleted') return show('deleted');
+  if (action === 'sync') { onlineUi.notice = ''; return syncOnline(); }
+  if (action === 'connect') {
+    const repo = document.getElementById('onlineRepo').value;
+    const token = document.getElementById('onlineToken').value;
+    onlineUi.draftRepo = repo;
+    return withOnline(async () => {
+      await connectOnline(repo, token);
+      document.getElementById('onlineToken').value = '';
+      Object.assign(onlineUi, { mode: null, draftRepo: null });
+      await syncOnline();
+      render();
+    });
+  }
+  if (action === 'disconnect') {
+    const pending = onlinePendingCount();
+    const question = `Disconnect this device? The access key is removed from this browser.${pending ? ' Some changes here are NOT online yet. They stay in this browser only.' : ''}`;
+    if (typeof confirm === 'function' && !confirm(question)) return;
+    const { owner, repo } = loadOnline();
+    const needsKey = onlineUi.phase === 'auth';
+    disconnectOnline();
+    if (needsKey) Object.assign(onlineUi, { mode: 'setup', draftRepo: `${owner}/${repo}`, notice: '' });
+    return render();
+  }
+  if (action === 'versions') { show('versions', path); return withOnline(cfg => loadOnlineVersions(cfg, path)); }
+  if (action === 'open') return withOnline(cfg => openOnlineMosaic(cfg, path));
+  if (action === 'goBack') return withOnline(cfg => restoreOnlineVersion(cfg, path, ref));
+  if (action === 'confirmDelete') { show(null); return withOnline(cfg => setOnlineDeleted(cfg, path, true)); }
+  if (action === 'undelete') { show(null); return withOnline(cfg => setOnlineDeleted(cfg, path, false)); }
+  if (action === 'keep') { const c = onlineUi.conflicts[index]; return c && withOnline(cfg => resolveOnlineConflict(cfg, c, keep)); }
+  if (action === 'saveName') {
+    const name = document.getElementById('onlineRename').value.trim();
+    if (!name) return;
+    show(null);
+    return withOnline(cfg => renameOnlineMosaic(cfg, path, name));
+  }
+}
+
+function initOnline() {
+  if (loadOnline()) syncOnline();
+  // Phones often close a page for good once it's hidden, so upload on the way out.
+  document.addEventListener('visibilitychange', () => {
+    if (!loadOnline() || onlineUi.phase === 'auth') return;
+    if (!document.hidden || onlinePendingCount()) autoSyncOnline();
+  });
+  window.addEventListener('online', () => { if (loadOnline()) autoSyncOnline(); });
+}
+
+// =====================================================================
 // Init
 // =====================================================================
 
@@ -10501,6 +11354,7 @@ window.addEventListener('load', () => {
     if (savedPlan && savedPlan.status === 'done') adoptSavedPlan(savedPlan);
     render();
     initAutoSave();
+    initOnline();
   }, 50);
 });
 </script>
