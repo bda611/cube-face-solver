@@ -774,27 +774,57 @@ test('correcting from a PDF changes only the cubes that differ and keeps progres
   assert.equal(t.planImportDifferences(plan, fromPdf).length, 0);
 });
 
-test('ready cubes are swapped into place first and the rest are turned where they are', () => {
+test('the walkthrough says which finished cube to fetch, and tracks where cubes go', () => {
   const { t } = app;
   const solved = t.solvedStateString();
-  const lines = [scrambled(), solved, scrambled("R U F'"), scrambled('L2 D B')];
-  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'Swaps', lines, positions: [1, 2, 3, 4], sourceGeometry: { width: 2, blockOrder: true, boardWidth: 2, boardHeight: 2 } }));
-  const start = [{ id: 1, type: 'lastExport', exportName: 'Swaps', pasteText: '' }];
-  // Spot 1 wants plain white and spot 2 holds a solved cube, so they trade places.
-  const plan = buildPlan(['WWWWWWWWW', 'GGGYYYBBB', 'WYROBGWYR', 'RRRRRRRRW'], start, 2);
-  assert.deepEqual(plan.swaps.map(x => [x.to, x.from]).join(), '1,2');
-  assert.equal(plan.placements.map(p => p.startStr).join(), [solved, lines[0], lines[2], lines[3]].join());
-  assert.equal(plan.placements.filter(p => p.type === 'free').length, 1);
-  assert.equal(new Set(plan.placements.map(p => p.sourceLineIdx)).size, 4);
-  assert.match(t.cubeToUseHtml(plan.placements[1], plan), /swapped into this spot.*started on/);
-  assert.match(t.cubeToUseHtml(plan.placements[2], plan), /already in this spot/);
-  t.setSwapDone(plan, 0, true);
-  assert.equal(plan.placements.map(p => p.placed).join(), 'true,false,false,false');
+  const lines = [scrambled(), solved, scrambled("R U F'"), solved];
+  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'Fetch', lines, positions: [1, 2, 3, 4], thumbnailSource: { targetsInput: 'BBBBBBBBB\nRRRRRRRRR\nYYYYYYYYY\nOOOOOOOOO', mosaicWidth: 2 }, sourceGeometry: { width: 2, blockOrder: true, boardWidth: 2, boardHeight: 2 } }));
+  const start = [{ id: 1, type: 'lastExport', exportName: 'Fetch', pasteText: '' }];
+  // Spots 1 and 3 want plain faces. The finished cubes start in spots 2 and 4.
+  const plan = buildPlan(['WWWWWWWWW', 'GGGYYYBBB', 'GGGGGGGGG', 'RRRRRRRRW'], start, 2);
+  const at = n => plan.placements[n - 1];
+  const say = n => t.cubeToUseHtml(at(n), plan);
+  assert.equal(plan.placements.filter(p => p.moveCount === 0).length, 2);
+  assert.deepEqual(plan.placements.map(p => p.startStr).sort().join(), [...lines].sort().join(), 'every cube is used once');
+  assert.match(say(1), /Find the cube on board A1, spot 92.*already done/); // boards here are 10 x 10, so the second cube of the bottom row is spot 92
+  t.markPlaced(at(1), true);
+  assert.equal(t.cubeSpots(plan).spotOf.get(at(1).homeLine), 1);
+  // Walking the spots in any order, following the instructions always ends with the right cube in each.
+  for (const order of [[1, 2, 3, 4], [4, 3, 2, 1], [3, 1, 4, 2]]) {
+    plan.placements.forEach(p => t.markPlaced(p, false));
+    const real = new Map(lines.map((str, i) => [i + 1, str]));
+    order.forEach((line, when) => {
+      const from = t.cubeSpots(plan).spotOf.get(at(line).homeLine);
+      const cube = real.get(from); real.set(from, real.get(line)); real.set(line, cube);
+      assert.equal(cube, at(line).startStr);
+      t.markPlaced(at(line), true); at(line).placedAt = when + 1;
+    });
+  }
+});
 
-  // A different size has no matching spots, so it says where to fetch each cube.
-  const other = buildPlan(['WWWWWWWWW', 'WYROBGWYR', 'GGGYYYBBB', 'RRRRRRRRW'], start, 4);
-  assert.equal(other.swaps.length, 0);
-  assert.match(t.cubeToUseHtml(other.placements.find(p => p.type === 'free'), other), /Swaps.*spot/);
+test('undoing a mistaken "placed" puts the cubes back where they were', () => {
+  const { t } = app;
+  const plan = buildPlan(['WWWWWWWWW', 'GGGYYYBBB', 'GGGGGGGGG', 'RRRRRRRRW'], [{ id: 1, type: 'lastExport', exportName: 'Fetch', pasteText: '' }], 2);
+  if (!plan.placements.every(p => p.homeLine != null)) return;
+  const before = t.cubeToUseHtml(plan.placements[0], plan);
+  t.markPlaced(plan.placements[0], true); t.cubeSpots(plan);
+  t.markPlaced(plan.placements[0], false);
+  assert.equal(t.cubeToUseHtml(plan.placements[0], plan), before);
+});
+
+test('a finished mosaic saved in the app is the next one\'s starting cubes, with nothing else needed', () => {
+  const { t } = app;
+  const solved = t.solvedStateString();
+  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'First', lines: [scrambled(), solved, scrambled("R U F'"), scrambled('L2 D B')], positions: [1, 2, 3, 4], sourceGeometry: { width: 2, blockOrder: true, boardWidth: 2, boardHeight: 2 } }));
+  const first = buildPlan(['WWWWWWWWW', 'GGGYYYBBB', 'WYROBGWYR', 'RRRRRRRRW'], [{ id: 1, type: 'lastExport', exportName: 'First', pasteText: '' }], 2);
+  first.placements.forEach(p => t.markPlaced(p, true));
+  const { finalName, saved } = t.saveCurrentLogAsExport('Second');
+  assert.equal(saved, true);
+  const second = buildPlan(['RRRRRRRRW', 'WWWWWWWWW', 'GGGGGGGGR', 'BBBWWWOOO'], [{ id: 1, type: 'lastExport', exportName: finalName, pasteText: '' }], 2);
+  second.placements.forEach(p => {
+    assert.equal(p.startStr, first.placements[p.homeLine - 1].finalStr, 'each cube starts as the last mosaic left it');
+  });
+  assert.equal(second.placements.filter(p => p.moveCount === 0).length, 2);
 });
 
 test('the most ready cubes are used, even when one could fill two spots', () => {

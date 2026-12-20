@@ -754,6 +754,10 @@
   .cube-viewer-modal:focus { outline: none; }
   .backup-reminder { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 16px 8px; padding:8px 12px; border:1px solid var(--free); border-radius:8px; background:rgba(217,181,60,0.08); font-size:0.78rem; }
   .backup-reminder .secondary-btn { margin:0; flex-shrink:0; }
+  #cubeViewerCubeToUse { font-size:0.95rem; line-height:1.45; }
+  .cube-use-row { display:flex; align-items:center; gap:12px; margin:8px 0; }
+  .pattern-picture { display:inline-grid; grid-template-columns:repeat(3,16px); gap:2px; padding:2px; background:#111; border-radius:3px; flex-shrink:0; }
+  .pattern-picture i { width:16px; height:16px; }
   .plan-auto-save .backup-reminder { margin:0 0 12px; }
   .cube-viewer-header {
     display: flex;
@@ -4463,13 +4467,14 @@ function buildPoolForRow(row) {
     if (!entry) return { pool: [], errors: [`Saved export "${row.exportName}" could not be found.`] };
     const pool = [];
     const errors = [];
+    const homePatterns = entry.thumbnailSource && entry.thumbnailSource.targetsInput ? entry.thumbnailSource.targetsInput.split('\n') : null; // what each cube shows in its mosaic
     entry.lines.forEach((line, idx) => {
       const parsed = parseStartingStateInput(line);
       if (!parsed || !parsed.str) {
         errors.push(`Export "${entry.name}" line ${idx + 1}: ${parsed ? parsed.error : 'empty'}`);
         return;
       }
-      pool.push({ str: parsed.str, label: `"${entry.name}" line ${idx + 1}`, originalLocation: originalLocationForSavedExportLine(entry, idx), homeLine: entry.positions ? entry.positions[idx] : null, homeWidth: entry.sourceGeometry ? entry.sourceGeometry.width : null, sourceExportName: entry.name, sourceLineIdx: idx });
+      pool.push({ str: parsed.str, label: `"${entry.name}" line ${idx + 1}`, originalLocation: originalLocationForSavedExportLine(entry, idx), homeLine: entry.positions ? entry.positions[idx] : null, homeWidth: entry.sourceGeometry ? entry.sourceGeometry.width : null, homePattern: homePatterns && entry.positions ? homePatterns[entry.positions[idx] - 1] : null, sourceExportName: entry.name, sourceLineIdx: idx });
     });
     return { pool, errors };
   }
@@ -4569,11 +4574,12 @@ function runFreeMatchPass(targets, pool) {
 // cube that already shows their pattern, wherever it is now, and every
 // other cube is turned without hunting for it.
 //
-// Fetching a cube leaves a hole, so each move is a SWAP: the ready cube goes
-// where it's wanted and the cube it replaces takes its old spot. With the
-// swaps done first, every spot holds the cube its instructions are for.
+// Fetching a cube leaves a hole, so each fetch is a SWAP: the cube goes where
+// it's wanted and the cube it replaces takes its old spot. This walks the
+// spots in build order to settle which cube each one gets; cubeSpots() then
+// tracks where every cube is while the mosaic is really being built.
 // Returns null unless the pool is exactly one cube per spot.
-function planSwaps(targets, pool, plan) {
+function planCubesForSpots(targets, pool, plan) {
   const width = plan.mosaicWidth;
   const home = new Map();
   pool.forEach(entry => { if (entry.homeLine != null && entry.homeWidth === width) home.set(entry.homeLine, entry); });
@@ -4628,18 +4634,26 @@ function planSwaps(targets, pool, plan) {
     });
   });
 
-  const holds = new Map(home); // spot -> the cube in it as the swaps are done
+  const holds = new Map(home); // spot -> the cube in it as the walk goes on
   const spotOf = new Map([...home].map(([line, entry]) => [entry, line]));
-  const swaps = [];
-  [...cubeFor.keys()].map(targetLineNum => ({ targetLineNum })).sort(blockOrderComparator(plan)).forEach(({ targetLineNum: to }) => {
-    const ready = cubeFor.get(to), from = spotOf.get(ready);
-    if (from === to) return;
-    const displaced = holds.get(to);
-    holds.set(to, ready); spotOf.set(ready, to);
-    holds.set(from, displaced); spotOf.set(displaced, from);
-    swaps.push({ to, from, bothReady: cubeFor.get(from) === displaced, done: false });
+  const wantedAt = new Map([...cubeFor].map(([line, entry]) => [entry, line]));
+  const gets = new Map();
+  const walk = targets.map(t => ({ targetLineNum: t.lineNum }));
+  if (planBlockOrderActive(plan)) walk.sort(blockOrderComparator(plan)); else walk.sort((a, b) => a.targetLineNum - b.targetLineNum);
+  walk.forEach(({ targetLineNum: line }) => {
+    let entry = cubeFor.get(line);
+    if (!entry) {
+      // Turn the cube that's here, unless it's ready for a later spot. Then
+      // trade it for the one there (or on from there, if that's ready too).
+      entry = holds.get(line);
+      while (wantedAt.has(entry)) entry = holds.get(wantedAt.get(entry));
+    }
+    gets.set(line, entry);
+    const from = spotOf.get(entry), displaced = holds.get(line);
+    holds.set(line, entry); spotOf.set(entry, line);
+    if (from !== line) { holds.set(from, displaced); spotOf.set(displaced, from); }
   });
-  return { swaps, queue: targets.map(t => ({ ...t, poolEntry: holds.get(t.lineNum) })) };
+  return targets.map(t => ({ ...t, poolEntry: gets.get(t.lineNum) }));
 }
 
 function initPlanRun(targetsInput) {
@@ -4660,13 +4674,13 @@ function initPlanRun(targetsInput) {
     Array.from({ length: shortfall }, () => ({ str: solvedStateString(), label: 'fresh solved cube' }))
   );
 
-  const swapPlan = planSwaps(targets, pool, {
+  const spotQueue = planCubesForSpots(targets, pool, {
     mosaicWidth: appState.patternMosaicWidth, blockOrder: appState.patternBlockOrder,
     boardWidth: appState.patternBoardWidth, boardHeight: appState.patternBoardHeight,
     sectionWidth: appState.patternSectionWidth, sectionHeight: appState.patternSectionHeight, sectionFirstHeight: appState.patternSectionFirstHeight,
   });
-  const { freeMatches, remainingTargets, remainingPool } = swapPlan
-    ? { freeMatches: [], remainingTargets: swapPlan.queue, remainingPool: [] }
+  const { freeMatches, remainingTargets, remainingPool } = spotQueue
+    ? { freeMatches: [], remainingTargets: spotQueue, remainingPool: [] }
     : runFreeMatchPass(targets, pool);
 
   const placements = freeMatches.map(m => ({
@@ -4706,7 +4720,7 @@ function initPlanRun(targetsInput) {
     doneCount: placements.length,
     placements,
     errors,
-    swaps: swapPlan ? swapPlan.swaps : [], // done before any turning -- see planSwaps
+    cubeMoves: [], // swaps really made so far -- see cubeSpots
     solveQueue: remainingTargets, // targets still needing a real solve
     poolQueue: remainingPool, // pool cubes not yet consumed by a solve
     leftoverPoolCount: 0, // finalized once solveQueue is empty
@@ -4812,8 +4826,7 @@ function runPlanChunk(planState, chunkSize) {
         targetLineNum: target.lineNum,
         mosaicPattern: target.mosaicPattern,
         type: result.moveCount === 0 ? 'free' : 'solve',
-        inPlace: !!target.poolEntry, // the cube in this spot once the swaps are done
-        movedHere: !!target.poolEntry && target.poolEntry.homeLine !== target.lineNum,
+        ...(target.poolEntry ? { homeLine: target.poolEntry.homeLine, homePattern: target.poolEntry.homePattern || null } : {}), // the spot this cube started in -- see cubeSpots
         sourceLabel: sourceEntry.label,
         originalLocation: sourceEntry.originalLocation || null,
         sourceExportName: sourceEntry.sourceExportName ?? null,
@@ -7090,7 +7103,6 @@ function renderPlanResult() {
     })() : ''}
     ${(planState.status === 'done' && placedCount < planState.placements.length) ? `<div style="text-align:right; margin:-8px 0 10px;"><button type="button" class="reset-link" id="jumpNextUnplacedBtn" style="margin:0; font-size:0.78rem;">&#8595; Next unplaced</button></div>` : ''}
     ${planState.status === 'done' ? '<div id="planAutoSaveSlot" class="plan-auto-save"></div>' : ''}
-    ${buildSwapListHtml(planState)}
     ${buildFreeMatchHuntingListHtml(planState)}
     ${lastSectionMarkUndo ? `<div style="display:flex; align-items:center; justify-content:space-between; padding:6px 10px; background:var(--success-bg); border:1px solid var(--success-border); border-radius:8px; margin-bottom:8px; font-size:0.8rem;"><span style="color:var(--success);">&#10003; Section marked done (${lastSectionMarkUndo.length} cubes)</span><button type="button" id="undoMarkSectionBtn" class="reset-link" style="margin:0; color:var(--accent-text);">Undo</button></div>` : ''}
     ${rowFilterBlock}
@@ -7424,21 +7436,6 @@ function renderPlanResult() {
       setTimeout(() => { item.style.outline = ''; }, 1500);
     }
   };
-  const toggleSwapListBtn = document.getElementById('toggleSwapListBtn');
-  if (toggleSwapListBtn) toggleSwapListBtn.onclick = () => {
-    appState.patternSwapListOpen = toggleSwapListBtn.textContent === 'Show';
-    renderPlanResult();
-  };
-  el.querySelectorAll('[data-swap]').forEach(box => {
-    box.onchange = () => {
-      const top = box.closest('div').scrollTop;
-      setSwapDone(planState, Number(box.dataset.swap), box.checked);
-      savePlanRunProgress(planState);
-      renderPlanResult();
-      const again = document.querySelector(`[data-swap="${box.dataset.swap}"]`);
-      if (again) again.closest('div').scrollTop = top;
-    };
-  });
   const toggleHuntingListBtn = document.getElementById('toggleHuntingListBtn');
   if (toggleHuntingListBtn) toggleHuntingListBtn.onclick = () => {
     appState.patternHuntingListOpen = !appState.patternHuntingListOpen;
@@ -7617,39 +7614,9 @@ function renderEditRow(i) {
 // each center color always, and a mosaic color is always tied to the
 // same one cube face -- so the center color alone tells you which
 // single face of a candidate cube is even worth checking.
-// The "swap these first" checklist that goes with planSwaps.
-function buildSwapListHtml(planState) {
-  const swaps = planState.swaps || [];
-  if (planState.status !== 'done' || !swaps.length) return '';
-  const done = swaps.filter(x => x.done).length;
-  const short = line => spotLabel(line, planState).replace(/ \(.*\)$/, '');
-  const byLine = new Map(planState.placements.map(p => [p.targetLineNum, p]));
-  const front = line => `<span style="display:inline-grid; grid-template-columns:repeat(3,9px); gap:1px; background:#111; padding:1px; flex-shrink:0;">${[...byLine.get(line).mosaicPattern].map(c => `<i style="width:9px; height:9px; background:${paletteIdToHex(CODE_TO_PALETTE_ID[c])};"></i>`).join('')}</span>`;
-  const open = appState.patternSwapListOpen ?? done < swaps.length;
-  return `<div class="result-box" style="margin:-4px 0 12px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-      <strong>Swap these first: ${done} of ${swaps.length} done</strong>
-      <button type="button" class="reset-link" id="toggleSwapListBtn" style="margin:0;">${open ? 'Hide' : 'Show'}</button>
-    </div>
-    ${open ? `<p style="font-size:0.78rem; color:var(--text-dim); line-height:1.5; margin:6px 0 8px;">These put cubes that are already correct where they belong. Go in order, and finish them all before turning any cubes. Show the pictured side on the first spot. The other cube goes in the spot you emptied.</p>
-    <div style="max-height:340px; overflow-y:auto;">${swaps.map((x, i) => `<label style="display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:0.85rem; cursor:pointer;">
-      <input type="checkbox" data-swap="${i}" ${x.done ? 'checked' : ''} style="width:20px; height:20px; flex-shrink:0;">
-      ${front(x.to)}<span><strong>${i + 1}.</strong> ${short(x.to)} &#8644; ${short(x.from)}${x.bothReady ? ' <small>(both end up correct)</small>' : ''}</span></label>`).join('')}</div>` : ''}
-  </div>`;
-}
-
-function setSwapDone(planState, index, done) {
-  const swap = planState.swaps[index];
-  swap.done = done;
-  [swap.to, ...(swap.bothReady ? [swap.from] : [])].forEach(line => {
-    const p = planState.placements.find(x => x.targetLineNum === line);
-    if (p) markPlaced(p, done);
-  });
-}
-
 function buildFreeMatchHuntingListHtml(planState) {
   if (!planState || planState.status === 'running') return '';
-  const freeFromPool = planState.placements.filter(p => p.type === 'free' && p.sourceLabel !== 'fresh solved cube' && !p.placed && !p.inPlace);
+  const freeFromPool = planState.placements.filter(p => p.type === 'free' && p.sourceLabel !== 'fresh solved cube' && !p.placed && p.homeLine == null);
   if (freeFromPool.length === 0) return '';
 
   const byPattern = new Map(); // mosaicPattern -> { count, lineNums: [] }
@@ -7703,11 +7670,10 @@ function buildFreeMatchHuntingListHtml(planState) {
 
 function sourceLabelDisplay(p) {
   if (p.setAside) return 'the cube you set aside for this spot';
-  if (p.inPlace) {
-    const from = p.originalLocation;
-    return p.movedHere && from
-      ? `the cube swapped into this spot (it started on ${from.boardLabel ? `board ${from.boardLabel}, spot ${from.spot}` : `row ${from.row}, col ${from.col}`})`
-      : 'the cube already in this spot';
+  if (p.homeLine != null) {
+    const plan = appState.patternPlanState;
+    const at = plan && !p.placed ? cubeSpots(plan).spotOf.get(p.homeLine) : p.targetLineNum;
+    return at === p.targetLineNum ? 'the cube in this spot' : `the cube on ${shortSpot(at, plan)}`;
   }
   const loc = p.originalLocation;
   const whereText = loc
@@ -7744,11 +7710,64 @@ function sourceLabelDisplay(p) {
   return p.sourceLabel;
 }
 
-// The walkthrough's "which cube do I pick up?" line.
+// Where every cube is right now, for a plan that reuses a whole mosaic.
+// Marking a spot placed means its cube was swapped in, so each newly placed
+// spot adds a swap to planState.cubeMoves. Unmarking takes the swap back only
+// if nothing was placed after it, since the cubes have really moved by then.
+const cubeSpotsCache = new WeakMap();
+function cubeSpots(planState) {
+  const moves = planState.cubeMoves || (planState.cubeMoves = []);
+  const byLine = new Map(planState.placements.map(p => [p.targetLineNum, p]));
+  while (moves.length && !byLine.get(moves[moves.length - 1]).placed) moves.pop();
+  const moved = new Set(moves);
+  const fresh = planState.placements.filter(p => p.placed && p.homeLine != null && !moved.has(p.targetLineNum));
+  if (fresh.length) {
+    const cmp = planBlockOrderActive(planState) ? blockOrderComparator(planState) : (a, b) => a.targetLineNum - b.targetLineNum;
+    fresh.sort((a, b) => (a.placedAt || 0) - (b.placedAt || 0) || cmp(a, b)).forEach(p => moves.push(p.targetLineNum));
+  }
+  const key = moves.join();
+  const cached = cubeSpotsCache.get(planState);
+  if (cached && cached.key === key) return cached;
+  const holds = new Map(), spotOf = new Map(); // spot -> cube and cube -> spot; a cube is named by the spot it started in
+  planState.placements.forEach(p => { if (p.homeLine != null) { holds.set(p.homeLine, p.homeLine); spotOf.set(p.homeLine, p.homeLine); } });
+  moves.forEach(line => {
+    const cube = byLine.get(line).homeLine, from = spotOf.get(cube), displaced = holds.get(line);
+    if (from === line) return;
+    holds.set(line, cube); spotOf.set(cube, line);
+    holds.set(from, displaced); spotOf.set(displaced, from);
+  });
+  const readyFor = new Map(planState.placements.filter(p => p.homeLine != null && p.moveCount === 0).map(p => [p.homeLine, p.targetLineNum]));
+  const result = { key, holds, spotOf, readyFor };
+  cubeSpotsCache.set(planState, result);
+  return result;
+}
+
+function shortSpot(line, planState) { return spotLabel(line, planState).replace(/(spot \d+) \(.*\)$/, '$1'); }
+
+function patternPictureHtml(pattern) {
+  return `<span class="pattern-picture" role="img" aria-label="${[...pattern].map(mosaicColorName).join(', ')}">${[...pattern].map(c => `<i style="background:${paletteIdToHex(CODE_TO_PALETTE_ID[c])};"></i>`).join('')}</span>`;
+}
+
+// The walkthrough's "which cube do I pick up, and what do I do with it?" box.
 function cubeToUseHtml(p, planState) {
-  if (placementNeedsStartChoice(p, planState)) return 'any cube from your pile';
-  if (p.startSource === 'painted') return 'the cube you painted for this spot';
-  return sourceLabelDisplay(p);
+  if (placementNeedsStartChoice(p, planState)) return '<strong>Cube to use:</strong> any cube from your pile.';
+  if (p.startSource === 'painted') return '<strong>Cube to use:</strong> the cube you painted for this spot.';
+  if (p.homeLine == null || p.setAside) return `<strong>Cube to use:</strong> ${sourceLabelDisplay(p)}.`;
+  const { holds, spotOf, readyFor } = cubeSpots(planState);
+  const at = spotOf.get(p.homeLine), here = holds.get(p.targetLineNum);
+  const ready = p.moveCount === 0;
+  const side = `<div class="cube-use-row">${patternPictureHtml(p.mosaicPattern)}<span>Turn the whole cube so this side faces out, this way up.</span></div>`;
+  if (at === p.targetLineNum) {
+    return ready ? `<strong>The cube in this spot is already done.</strong> No turns needed.${side}` : '<strong>Use the cube in this spot</strong> and follow the turns.';
+  }
+  const where = shortSpot(at, planState);
+  const looks = at === p.homeLine && p.homePattern ? `<div class="cube-use-row">${patternPictureHtml(p.homePattern)}<span>It looks like this there now.</span></div>` : '';
+  if (ready) {
+    return `<strong>Find the cube on ${where}.</strong> It's already done, so it only needs moving here.${looks}${side}<div>Put the cube from this spot in the space you left on ${where}.</div>`;
+  }
+  const saved = readyFor.get(here);
+  const why = saved != null && saved !== p.targetLineNum ? `The cube here is already done for ${shortSpot(saved, planState)}, so don't turn it. ` : '';
+  return `<strong>Swap this cube with the one on ${where}.</strong> ${why}${looks}<div>Put the cube from ${where} here and follow the turns.</div>`;
 }
 
 function exportPlanText(planState, placements) {
@@ -9200,7 +9219,7 @@ function cubeViewerNavigableIndices(planState) {
   const indices = [];
   // A "free" match against an assumed-solved cube still has to be visited
   // in paint-as-you-go plans: the cube actually picked up may not be solved.
-  planState.placements.forEach((p, i) => { if (blockMode || p.type === 'solve' || (planState.paintAsYouGo && p.sourceLabel === 'fresh solved cube')) indices.push(i); });
+  planState.placements.forEach((p, i) => { if (blockMode || p.type === 'solve' || p.homeLine != null || (planState.paintAsYouGo && p.sourceLabel === 'fresh solved cube')) indices.push(i); });
   if (blockMode) {
     const cmp = blockOrderComparator(planState);
     indices.sort((a, b) => cmp(planState.placements[a], planState.placements[b]));
@@ -10209,7 +10228,7 @@ function openCubeViewer(placementIndex) {
             : 100 * (navPos + 1) / Math.max(1, navigable.length)).toFixed(1)}%;"></div>
         </div>
       </div>` : `<div style="padding:2px 16px 10px; font-size:0.72rem; color:var(--text-dim);">FREE match &mdash; no moves needed. Show the correct face directly.</div>`}
-      ${placement.placed ? '' : `<div class="backup-reminder" id="cubeViewerCubeToUse"><span><strong>Cube to use:</strong> ${cubeToUseHtml(placement, planState)}.</span></div>`}
+      ${placement.placed ? '' : `<div class="backup-reminder" id="cubeViewerCubeToUse"><div>${cubeToUseHtml(placement, planState)}</div></div>`}
       <div style="display:flex; align-items:center; gap:8px; padding:4px 16px;">
         <div class="cube-viewer-step-label" id="cubeViewerStepLabel" style="flex:1; padding:0;"></div>
         <button id="cubeViewerLargeTextBtn" style="flex-shrink:0; padding:2px 8px; border-radius:5px; font-size:0.68rem; font-weight:700; cursor:pointer; border:1px solid ${viewerLargeText ? 'var(--accent)' : 'var(--border)'}; background:${viewerLargeText ? 'var(--accent)' : 'var(--control)'}; color:${viewerLargeText ? 'var(--on-accent)' : 'var(--text)'};" title="Toggle large move text">A+</button>
