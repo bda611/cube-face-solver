@@ -774,26 +774,38 @@ test('correcting from a PDF changes only the cubes that differ and keeps progres
   assert.equal(t.planImportDifferences(plan, fromPdf).length, 0);
 });
 
-test('cubes from a same-size saved mosaic are turned where they sit', () => {
+test('ready cubes are swapped into place first and the rest are turned where they are', () => {
   const { t } = app;
-  const lines = [scrambled(), t.solvedStateString(), scrambled("R U F'"), scrambled('L2 D B')];
-  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'InPlace', lines, positions: [1, 2, 3, 4], sourceGeometry: { width: 2, blockOrder: true, boardWidth: 2, boardHeight: 2 } }));
-  const start = [{ id: 1, type: 'lastExport', exportName: 'InPlace', pasteText: '' }];
-  // Spot 1 wants a plain white face. The solved cube in spot 2 would match, but taking it leaves a hole.
-  const plan = buildPlan(['WWWWWWWWW', 'WWWWWWWWW', 'WYROBGWYR', 'GGGYYYBBB'], start, 2);
-  assert.equal(plan.placements.length, 4);
-  plan.placements.forEach((p, i) => {
-    assert.equal(p.inPlace, true);
-    assert.equal(p.startStr, lines[i]);
-    assert.equal(p.sourceLineIdx, i);
-    assert.match(t.cubeToUseHtml(p, plan), /already in this spot/);
-  });
-  assert.equal(plan.placements[1].type, 'free');
-  assert.ok(plan.placements[0].moveCount > 0);
+  const solved = t.solvedStateString();
+  const lines = [scrambled(), solved, scrambled("R U F'"), scrambled('L2 D B')];
+  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'Swaps', lines, positions: [1, 2, 3, 4], sourceGeometry: { width: 2, blockOrder: true, boardWidth: 2, boardHeight: 2 } }));
+  const start = [{ id: 1, type: 'lastExport', exportName: 'Swaps', pasteText: '' }];
+  // Spot 1 wants plain white and spot 2 holds a solved cube, so they trade places.
+  const plan = buildPlan(['WWWWWWWWW', 'GGGYYYBBB', 'WYROBGWYR', 'RRRRRRRRW'], start, 2);
+  assert.deepEqual(plan.swaps.map(x => [x.to, x.from]).join(), '1,2');
+  assert.equal(plan.placements.map(p => p.startStr).join(), [solved, lines[0], lines[2], lines[3]].join());
+  assert.equal(plan.placements.filter(p => p.type === 'free').length, 1);
+  assert.equal(new Set(plan.placements.map(p => p.sourceLineIdx)).size, 4);
+  assert.match(t.cubeToUseHtml(plan.placements[1], plan), /swapped into this spot.*started on/);
+  assert.match(t.cubeToUseHtml(plan.placements[2], plan), /already in this spot/);
+  t.setSwapDone(plan, 0, true);
+  assert.equal(plan.placements.map(p => p.placed).join(), 'true,false,false,false');
 
-  // A different size can't be matched spot for spot, so it says where to fetch each cube.
+  // A different size has no matching spots, so it says where to fetch each cube.
   const other = buildPlan(['WWWWWWWWW', 'WYROBGWYR', 'GGGYYYBBB', 'RRRRRRRRW'], start, 4);
-  const fetched = other.placements.find(p => p.mosaicPattern === 'WWWWWWWWW');
-  assert.equal(!!fetched.inPlace, false);
-  assert.match(t.cubeToUseHtml(fetched, other), /InPlace.*board A1.*spot/);
+  assert.equal(other.swaps.length, 0);
+  assert.match(t.cubeToUseHtml(other.placements.find(p => p.type === 'free'), other), /Swaps.*spot/);
+});
+
+test('the most ready cubes are used, even when one could fill two spots', () => {
+  const { t } = app;
+  // The solved cube shows every plain color. The other one only shows plain white.
+  const lines = [t.solvedStateString(), scrambled("R"), scrambled("R U F' L"), scrambled('L2 D B R')];
+  const whiteOnly = t.allFaceOrientations(lines[1]).filter(o => new Set(o.pattern).size === 1).map(o => o.face);
+  const code = Object.fromEntries(Object.entries(t.MOSAIC_CODE_TO_CUBE_LETTER).map(([c, f]) => [f, c]));
+  const shared = code[whiteOnly[0]].repeat(9);
+  const onlySolved = code[['U', 'F', 'D', 'B'].find(f => !whiteOnly.includes(f))].repeat(9);
+  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'Most', lines, positions: [1, 2, 3, 4], sourceGeometry: { width: 2, blockOrder: true, boardWidth: 2, boardHeight: 2 } }));
+  const plan = buildPlan([shared, 'GGGYYYBBB', onlySolved, 'WYROBGWYR'], [{ id: 1, type: 'lastExport', exportName: 'Most', pasteText: '' }], 2);
+  assert.equal(plan.placements.filter(p => p.type === 'free').length, 2);
 });

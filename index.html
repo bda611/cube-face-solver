@@ -4565,23 +4565,81 @@ function runFreeMatchPass(targets, pool) {
 // pure string comparisons, no actual cube-solving -- so it never needs
 // chunking. Returns a planState object ready for runPlanChunk to
 // process the remaining (non-free) targets incrementally.
-// Pairs each target with the cube already sitting in that same spot, when
-// a saved mosaic of the same size says where its cubes are. Turning a cube
-// where it is beats fetching another one that happens to match: every cube
-// fetched leaves a hole somewhere else that then needs filling too.
-function pairCubesInPlace(targets, pool, mosaicWidth) {
-  const byLine = new Map();
+// Reusing a whole mosaic of the same size: as many spots as possible get a
+// cube that already shows their pattern, wherever it is now, and every
+// other cube is turned without hunting for it.
+//
+// Fetching a cube leaves a hole, so each move is a SWAP: the ready cube goes
+// where it's wanted and the cube it replaces takes its old spot. With the
+// swaps done first, every spot holds the cube its instructions are for.
+// Returns null unless the pool is exactly one cube per spot.
+function planSwaps(targets, pool, plan) {
+  const width = plan.mosaicWidth;
+  const home = new Map();
+  pool.forEach(entry => { if (entry.homeLine != null && entry.homeWidth === width) home.set(entry.homeLine, entry); });
+  if (!width || pool.length !== targets.length || !targets.every(t => home.has(t.lineNum)) || home.size !== targets.length) return null;
+
+  const wanted = new Map(); // pattern -> the targets that need it
+  targets.forEach(t => { if (!wanted.has(t.cubePattern)) wanted.set(t.cubePattern, []); wanted.get(t.cubePattern).push(t); });
+  const options = new Map(); // cube -> the wanted patterns it already shows
   pool.forEach(entry => {
-    if (entry.homeLine != null && entry.homeWidth === mosaicWidth && !byLine.has(entry.homeLine)) byLine.set(entry.homeLine, entry);
+    const shown = [...new Set(allFaceOrientations(entry.str).map(o => o.pattern))].filter(pattern => wanted.has(pattern));
+    if (shown.length) options.set(entry, shown);
   });
-  const used = new Set();
-  const inPlace = [];
-  const otherTargets = [];
-  targets.forEach(target => {
-    const entry = byLine.get(target.lineNum);
-    if (entry) { used.add(entry); inPlace.push({ ...target, poolEntry: entry }); } else otherTargets.push(target);
+
+  // The most cubes that can be used as they are. One cube can show several
+  // wanted patterns, so a later cube may push an earlier one to its other pattern.
+  const chosen = new Map([...wanted.keys()].map(pattern => [pattern, new Set()]));
+  const place = (entry, seen) => {
+    for (const pattern of options.get(entry)) {
+      if (seen.has(pattern)) continue;
+      seen.add(pattern);
+      const holders = chosen.get(pattern);
+      if (holders.size < wanted.get(pattern).length) { holders.add(entry); return true; }
+      for (const other of [...holders]) {
+        if (place(other, seen)) { holders.delete(other); holders.add(entry); return true; }
+      }
+    }
+    return false;
+  };
+  const seeded = new Set(); // cubes already right where they are go first
+  targets.forEach(t => {
+    const entry = home.get(t.lineNum);
+    if ((options.get(entry) || []).includes(t.cubePattern)) { chosen.get(t.cubePattern).add(entry); seeded.add(entry); }
   });
-  return { inPlace, otherTargets, otherPool: pool.filter(entry => !used.has(entry)) };
+  [...options.keys()].forEach(entry => { if (!seeded.has(entry)) place(entry, new Set()); });
+
+  // Which spot each one goes to: its own if it can stay, then the same board, then the nearest.
+  const at = line => gridPositionForLine(line, width);
+  const board = line => { const pos = at(line); return plan.blockOrder && plan.boardWidth && plan.boardHeight ? `${Math.ceil(pos.row / plan.boardHeight)}-${Math.ceil(pos.col / plan.boardWidth)}` : ''; };
+  const cubeFor = new Map(); // target line -> the ready cube it gets
+  chosen.forEach((entries, pattern) => {
+    const pairs = [];
+    wanted.get(pattern).forEach(t => entries.forEach(entry => {
+      const a = at(t.lineNum), b = at(entry.homeLine);
+      const distance = Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
+      pairs.push({ t, entry, cost: distance === 0 ? -1 : distance + (board(t.lineNum) === board(entry.homeLine) ? 0 : 1000) });
+    }));
+    const used = new Set();
+    pairs.sort((x, y) => x.cost - y.cost).forEach(({ t, entry }) => {
+      if (cubeFor.has(t.lineNum) || used.has(entry)) return;
+      cubeFor.set(t.lineNum, entry);
+      used.add(entry);
+    });
+  });
+
+  const holds = new Map(home); // spot -> the cube in it as the swaps are done
+  const spotOf = new Map([...home].map(([line, entry]) => [entry, line]));
+  const swaps = [];
+  [...cubeFor.keys()].map(targetLineNum => ({ targetLineNum })).sort(blockOrderComparator(plan)).forEach(({ targetLineNum: to }) => {
+    const ready = cubeFor.get(to), from = spotOf.get(ready);
+    if (from === to) return;
+    const displaced = holds.get(to);
+    holds.set(to, ready); spotOf.set(ready, to);
+    holds.set(from, displaced); spotOf.set(displaced, from);
+    swaps.push({ to, from, bothReady: cubeFor.get(from) === displaced, done: false });
+  });
+  return { swaps, queue: targets.map(t => ({ ...t, poolEntry: holds.get(t.lineNum) })) };
 }
 
 function initPlanRun(targetsInput) {
@@ -4602,9 +4660,14 @@ function initPlanRun(targetsInput) {
     Array.from({ length: shortfall }, () => ({ str: solvedStateString(), label: 'fresh solved cube' }))
   );
 
-  const { inPlace, otherTargets, otherPool } = pairCubesInPlace(targets, pool, appState.patternMosaicWidth);
-  const { freeMatches, remainingTargets: unmatchedTargets, remainingPool } = runFreeMatchPass(otherTargets, otherPool);
-  const remainingTargets = [...inPlace, ...unmatchedTargets];
+  const swapPlan = planSwaps(targets, pool, {
+    mosaicWidth: appState.patternMosaicWidth, blockOrder: appState.patternBlockOrder,
+    boardWidth: appState.patternBoardWidth, boardHeight: appState.patternBoardHeight,
+    sectionWidth: appState.patternSectionWidth, sectionHeight: appState.patternSectionHeight, sectionFirstHeight: appState.patternSectionFirstHeight,
+  });
+  const { freeMatches, remainingTargets, remainingPool } = swapPlan
+    ? { freeMatches: [], remainingTargets: swapPlan.queue, remainingPool: [] }
+    : runFreeMatchPass(targets, pool);
 
   const placements = freeMatches.map(m => ({
     targetLineNum: m.target.lineNum,
@@ -4643,6 +4706,7 @@ function initPlanRun(targetsInput) {
     doneCount: placements.length,
     placements,
     errors,
+    swaps: swapPlan ? swapPlan.swaps : [], // done before any turning -- see planSwaps
     solveQueue: remainingTargets, // targets still needing a real solve
     poolQueue: remainingPool, // pool cubes not yet consumed by a solve
     leftoverPoolCount: 0, // finalized once solveQueue is empty
@@ -4748,7 +4812,8 @@ function runPlanChunk(planState, chunkSize) {
         targetLineNum: target.lineNum,
         mosaicPattern: target.mosaicPattern,
         type: result.moveCount === 0 ? 'free' : 'solve',
-        inPlace: !!target.poolEntry, // the cube already in this spot
+        inPlace: !!target.poolEntry, // the cube in this spot once the swaps are done
+        movedHere: !!target.poolEntry && target.poolEntry.homeLine !== target.lineNum,
         sourceLabel: sourceEntry.label,
         originalLocation: sourceEntry.originalLocation || null,
         sourceExportName: sourceEntry.sourceExportName ?? null,
@@ -7025,6 +7090,7 @@ function renderPlanResult() {
     })() : ''}
     ${(planState.status === 'done' && placedCount < planState.placements.length) ? `<div style="text-align:right; margin:-8px 0 10px;"><button type="button" class="reset-link" id="jumpNextUnplacedBtn" style="margin:0; font-size:0.78rem;">&#8595; Next unplaced</button></div>` : ''}
     ${planState.status === 'done' ? '<div id="planAutoSaveSlot" class="plan-auto-save"></div>' : ''}
+    ${buildSwapListHtml(planState)}
     ${buildFreeMatchHuntingListHtml(planState)}
     ${lastSectionMarkUndo ? `<div style="display:flex; align-items:center; justify-content:space-between; padding:6px 10px; background:var(--success-bg); border:1px solid var(--success-border); border-radius:8px; margin-bottom:8px; font-size:0.8rem;"><span style="color:var(--success);">&#10003; Section marked done (${lastSectionMarkUndo.length} cubes)</span><button type="button" id="undoMarkSectionBtn" class="reset-link" style="margin:0; color:var(--accent-text);">Undo</button></div>` : ''}
     ${rowFilterBlock}
@@ -7358,6 +7424,21 @@ function renderPlanResult() {
       setTimeout(() => { item.style.outline = ''; }, 1500);
     }
   };
+  const toggleSwapListBtn = document.getElementById('toggleSwapListBtn');
+  if (toggleSwapListBtn) toggleSwapListBtn.onclick = () => {
+    appState.patternSwapListOpen = toggleSwapListBtn.textContent === 'Show';
+    renderPlanResult();
+  };
+  el.querySelectorAll('[data-swap]').forEach(box => {
+    box.onchange = () => {
+      const top = box.closest('div').scrollTop;
+      setSwapDone(planState, Number(box.dataset.swap), box.checked);
+      savePlanRunProgress(planState);
+      renderPlanResult();
+      const again = document.querySelector(`[data-swap="${box.dataset.swap}"]`);
+      if (again) again.closest('div').scrollTop = top;
+    };
+  });
   const toggleHuntingListBtn = document.getElementById('toggleHuntingListBtn');
   if (toggleHuntingListBtn) toggleHuntingListBtn.onclick = () => {
     appState.patternHuntingListOpen = !appState.patternHuntingListOpen;
@@ -7536,6 +7617,36 @@ function renderEditRow(i) {
 // each center color always, and a mosaic color is always tied to the
 // same one cube face -- so the center color alone tells you which
 // single face of a candidate cube is even worth checking.
+// The "swap these first" checklist that goes with planSwaps.
+function buildSwapListHtml(planState) {
+  const swaps = planState.swaps || [];
+  if (planState.status !== 'done' || !swaps.length) return '';
+  const done = swaps.filter(x => x.done).length;
+  const short = line => spotLabel(line, planState).replace(/ \(.*\)$/, '');
+  const byLine = new Map(planState.placements.map(p => [p.targetLineNum, p]));
+  const front = line => `<span style="display:inline-grid; grid-template-columns:repeat(3,9px); gap:1px; background:#111; padding:1px; flex-shrink:0;">${[...byLine.get(line).mosaicPattern].map(c => `<i style="width:9px; height:9px; background:${paletteIdToHex(CODE_TO_PALETTE_ID[c])};"></i>`).join('')}</span>`;
+  const open = appState.patternSwapListOpen ?? done < swaps.length;
+  return `<div class="result-box" style="margin:-4px 0 12px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <strong>Swap these first: ${done} of ${swaps.length} done</strong>
+      <button type="button" class="reset-link" id="toggleSwapListBtn" style="margin:0;">${open ? 'Hide' : 'Show'}</button>
+    </div>
+    ${open ? `<p style="font-size:0.78rem; color:var(--text-dim); line-height:1.5; margin:6px 0 8px;">These put cubes that are already correct where they belong. Go in order, and finish them all before turning any cubes. Show the pictured side on the first spot. The other cube goes in the spot you emptied.</p>
+    <div style="max-height:340px; overflow-y:auto;">${swaps.map((x, i) => `<label style="display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:0.85rem; cursor:pointer;">
+      <input type="checkbox" data-swap="${i}" ${x.done ? 'checked' : ''} style="width:20px; height:20px; flex-shrink:0;">
+      ${front(x.to)}<span><strong>${i + 1}.</strong> ${short(x.to)} &#8644; ${short(x.from)}${x.bothReady ? ' <small>(both end up correct)</small>' : ''}</span></label>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function setSwapDone(planState, index, done) {
+  const swap = planState.swaps[index];
+  swap.done = done;
+  [swap.to, ...(swap.bothReady ? [swap.from] : [])].forEach(line => {
+    const p = planState.placements.find(x => x.targetLineNum === line);
+    if (p) markPlaced(p, done);
+  });
+}
+
 function buildFreeMatchHuntingListHtml(planState) {
   if (!planState || planState.status === 'running') return '';
   const freeFromPool = planState.placements.filter(p => p.type === 'free' && p.sourceLabel !== 'fresh solved cube' && !p.placed && !p.inPlace);
@@ -7592,7 +7703,12 @@ function buildFreeMatchHuntingListHtml(planState) {
 
 function sourceLabelDisplay(p) {
   if (p.setAside) return 'the cube you set aside for this spot';
-  if (p.inPlace) return 'the cube already in this spot';
+  if (p.inPlace) {
+    const from = p.originalLocation;
+    return p.movedHere && from
+      ? `the cube swapped into this spot (it started on ${from.boardLabel ? `board ${from.boardLabel}, spot ${from.spot}` : `row ${from.row}, col ${from.col}`})`
+      : 'the cube already in this spot';
+  }
   const loc = p.originalLocation;
   const whereText = loc
     ? (loc.boardLabel ? `board ${loc.boardLabel}, ${loc.spot ? `spot ${loc.spot} (row ${loc.row}, col ${loc.col})` : `row ${loc.row}, col ${loc.col}`}` : `row ${loc.row}, col ${loc.col}`)
