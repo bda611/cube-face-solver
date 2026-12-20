@@ -839,3 +839,19 @@ test('the most ready cubes are used, even when one could fill two spots', () => 
   const plan = buildPlan([shared, 'GGGYYYBBB', onlySolved, 'WYROBGWYR'], [{ id: 1, type: 'lastExport', exportName: 'Most', pasteText: '' }], 2);
   assert.equal(plan.placements.filter(p => p.type === 'free').length, 2);
 });
+
+test('building a plan from a whole saved mosaic leaves it whole, and an empty one is reported', () => {
+  const { t } = app;
+  const lines = [scrambled(), t.solvedStateString(), scrambled("R U F'"), scrambled('L2 D B')];
+  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'Keep', lines, positions: [1, 2, 3, 4], sourceGeometry: { width: 2, blockOrder: true, boardWidth: 2, boardHeight: 2 } }));
+  const start = [{ id: 1, type: 'lastExport', exportName: 'Keep', pasteText: '' }];
+  const plan = buildPlan(['WWWWWWWWW', 'GGGYYYBBB', 'WYROBGWYR', 'RRRRRRRRW'], start, 2);
+  t.saveConsumedExportLines(plan);
+  assert.equal(t.loadSavedExports().find(e => e.name === 'Keep').lines.length, 4);
+  const again = buildPlan(['WWWWWWWWW', 'GGGYYYBBB', 'WYROBGWYR', 'RRRRRRRRW'], start, 2);
+  assert.equal(again.placements.every(p => p.homeLine != null), true);
+
+  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'Empty', lines: [] }));
+  const empty = buildPlan(['WWWWWWWWW'], [{ id: 1, type: 'lastExport', exportName: 'Empty', pasteText: '' }], 1);
+  assert.match(empty.errors.join(), /no cubes left/);
+});

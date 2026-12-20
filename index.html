@@ -4106,6 +4106,9 @@ function saveConsumedExportLines(planState) {
   const byExport = new Map(); // exportName -> Set of line indices consumed
   planState.placements.forEach(p => {
     if (p.sourceExportName == null || p.sourceLineIdx == null) return;
+    // A whole mosaic turned into the next one stays whole: its cubes aren't
+    // a leftover pile, and the plan may need building again from it.
+    if (p.homeLine != null) return;
     if (!byExport.has(p.sourceExportName)) byExport.set(p.sourceExportName, new Set());
     byExport.get(p.sourceExportName).add(p.sourceLineIdx);
   });
@@ -4465,6 +4468,7 @@ function buildPoolForRow(row) {
     const exportsList = loadSavedExports();
     const entry = exportsList.find(e => e.name === row.exportName);
     if (!entry) return { pool: [], errors: [`Saved export "${row.exportName}" could not be found.`] };
+    if (!entry.lines.length) return { pool: [], errors: [`Saved mosaic "${row.exportName}" has no cubes left, so solved cubes were used instead. An earlier plan used them all. Restore it from its backup file and choose that copy.`] };
     const pool = [];
     const errors = [];
     const homePatterns = entry.thumbnailSource && entry.thumbnailSource.targetsInput ? entry.thumbnailSource.targetsInput.split('\n') : null; // what each cube shows in its mosaic
