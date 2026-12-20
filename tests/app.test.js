@@ -855,3 +855,23 @@ test('building a plan from a whole saved mosaic leaves it whole, and an empty on
   const empty = buildPlan(['WWWWWWWWW'], [{ id: 1, type: 'lastExport', exportName: 'Empty', pasteText: '' }], 1);
   assert.match(empty.errors.join(), /no cubes left/);
 });
+
+test('a mosaic built by painting each cube saves all six sides of every cube for next time', () => {
+  const { t } = app;
+  const real = [scrambled(), scrambled("R U F'"), scrambled('L2 D B'), scrambled("F2 R' U L")];
+  const plan = buildPlan(['WWWWWWWWW', 'GGGYYYBBB', 'WYROBGWYR', 'RRRRRRRRW'], paintRow(), 2);
+  // The cube really sitting in each spot gets painted, turned and put back.
+  plan.placements.forEach((p, i) => {
+    assert.equal(t.applyCubeStartToPlacement(i, real[i], 'painted').success, true);
+    t.markPlaced(plan.placements[i], true);
+  });
+  const finals = plan.placements.map(p => { const c = app.Cube.fromString(p.startStr); if (p.moveCount) c.move(p.moves); return c.asString(); });
+  plan.placements.forEach((p, i) => assert.equal(p.startStr, real[i]));
+  const { finalName } = t.saveCurrentLogAsExport('Painted');
+  const saved = t.loadSavedExports().find(e => e.name === finalName);
+  assert.equal(saved.lines.length, 4);
+  // Every saved line is that spot's cube as it really ended up, all 54 stickers.
+  saved.lines.forEach((line, i) => assert.equal(line, finals[saved.positions[i] - 1]));
+  const next = buildPlan(['RRRRRRRRW', 'WWWWWWWWW', 'GGGGGGGGR', 'BBBWWWOOO'], [{ id: 1, type: 'lastExport', exportName: finalName, pasteText: '' }], 2);
+  next.placements.forEach(p => assert.equal(p.startStr, finals[p.homeLine - 1]));
+});
