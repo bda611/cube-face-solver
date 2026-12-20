@@ -4469,7 +4469,7 @@ function buildPoolForRow(row) {
         errors.push(`Export "${entry.name}" line ${idx + 1}: ${parsed ? parsed.error : 'empty'}`);
         return;
       }
-      pool.push({ str: parsed.str, label: `"${entry.name}" line ${idx + 1}`, originalLocation: originalLocationForSavedExportLine(entry, idx), sourceExportName: entry.name, sourceLineIdx: idx });
+      pool.push({ str: parsed.str, label: `"${entry.name}" line ${idx + 1}`, originalLocation: originalLocationForSavedExportLine(entry, idx), homeLine: entry.positions ? entry.positions[idx] : null, homeWidth: entry.sourceGeometry ? entry.sourceGeometry.width : null, sourceExportName: entry.name, sourceLineIdx: idx });
     });
     return { pool, errors };
   }
@@ -4565,6 +4565,25 @@ function runFreeMatchPass(targets, pool) {
 // pure string comparisons, no actual cube-solving -- so it never needs
 // chunking. Returns a planState object ready for runPlanChunk to
 // process the remaining (non-free) targets incrementally.
+// Pairs each target with the cube already sitting in that same spot, when
+// a saved mosaic of the same size says where its cubes are. Turning a cube
+// where it is beats fetching another one that happens to match: every cube
+// fetched leaves a hole somewhere else that then needs filling too.
+function pairCubesInPlace(targets, pool, mosaicWidth) {
+  const byLine = new Map();
+  pool.forEach(entry => {
+    if (entry.homeLine != null && entry.homeWidth === mosaicWidth && !byLine.has(entry.homeLine)) byLine.set(entry.homeLine, entry);
+  });
+  const used = new Set();
+  const inPlace = [];
+  const otherTargets = [];
+  targets.forEach(target => {
+    const entry = byLine.get(target.lineNum);
+    if (entry) { used.add(entry); inPlace.push({ ...target, poolEntry: entry }); } else otherTargets.push(target);
+  });
+  return { inPlace, otherTargets, otherPool: pool.filter(entry => !used.has(entry)) };
+}
+
 function initPlanRun(targetsInput) {
   const { targets, errors: targetErrors } = parseMosaicTargets(targetsInput);
   const { pool: configuredPool, errors: poolErrors } = buildStartingPool();
@@ -4583,7 +4602,9 @@ function initPlanRun(targetsInput) {
     Array.from({ length: shortfall }, () => ({ str: solvedStateString(), label: 'fresh solved cube' }))
   );
 
-  const { freeMatches, remainingTargets, remainingPool } = runFreeMatchPass(targets, pool);
+  const { inPlace, otherTargets, otherPool } = pairCubesInPlace(targets, pool, appState.patternMosaicWidth);
+  const { freeMatches, remainingTargets: unmatchedTargets, remainingPool } = runFreeMatchPass(otherTargets, otherPool);
+  const remainingTargets = [...inPlace, ...unmatchedTargets];
 
   const placements = freeMatches.map(m => ({
     targetLineNum: m.target.lineNum,
@@ -4710,7 +4731,7 @@ function runPlanChunk(planState, chunkSize) {
   const n = Math.min(chunkSize, planState.solveQueue.length);
   for (let i = 0; i < n; i++) {
     const target = planState.solveQueue.shift();
-    const sourceEntry = planState.poolQueue.length > 0 ? planState.poolQueue.shift() : { str: solvedStateString(), label: 'fresh solved cube' };
+    const sourceEntry = target.poolEntry ? target.poolEntry : planState.poolQueue.length > 0 ? planState.poolQueue.shift() : { str: solvedStateString(), label: 'fresh solved cube' };
     const targetFace = target.cubeGrid[1][1]; // the ONE face this pattern can ever appear on -- colors are permanently tied to one face each, never a choice
 
     // A reused pool cube already has real (non-random) structure, so it's
@@ -4726,7 +4747,8 @@ function runPlanChunk(planState, chunkSize) {
       planState.placements.push({
         targetLineNum: target.lineNum,
         mosaicPattern: target.mosaicPattern,
-        type: 'solve',
+        type: result.moveCount === 0 ? 'free' : 'solve',
+        inPlace: !!target.poolEntry, // the cube already in this spot
         sourceLabel: sourceEntry.label,
         originalLocation: sourceEntry.originalLocation || null,
         sourceExportName: sourceEntry.sourceExportName ?? null,
@@ -4814,11 +4836,16 @@ function render() {
       if (isPlan && current && current.placements.length > 0 && typeof confirm === 'function'
           && !confirm(`This replaces the plan that's open now (${current.placements.filter(p => p.placed).length} of ${current.placements.length} cubes placed) with the one in the backup. Continue?`)) return;
       const result = isPlan ? restorePlanFromBackupJson(text) : restoreSavedExportFromBackupJson(text);
+      // A saved mosaic restored before anything else is set up is almost
+      // certainly the cubes about to be reused, so use it as the starting state.
+      const rows = appState.patternStartRows;
+      const picked = !isPlan && result.ok && rows.length === 1 && rows[0].type === 'solved';
+      if (picked) Object.assign(rows[0], { type: 'lastExport', exportName: result.finalName });
       const message = !result.ok
         ? `<span style="color:var(--error);">${(result.error || "Couldn't restore -- browser storage is full or unavailable.").replace(/</g, '&lt;')}</span>`
         : isPlan
           ? `<span style="color:var(--success);">&#10003; Restored your mosaic progress: ${result.placed} of ${result.total} cubes placed.</span>`
-          : `<span style="color:var(--success);">&#10003; Restored as "${result.finalName}".</span>`;
+          : `<span style="color:var(--success);">&#10003; Restored as "${result.finalName}"${picked ? ', and selected it as your starting cubes' : ''}.</span>`;
       if (result.ok) render();
       const statusNow = document.getElementById('restoreBackupStatus'); // render() replaces the original element
       if (statusNow) statusNow.innerHTML = message;
@@ -7511,7 +7538,7 @@ function renderEditRow(i) {
 // single face of a candidate cube is even worth checking.
 function buildFreeMatchHuntingListHtml(planState) {
   if (!planState || planState.status === 'running') return '';
-  const freeFromPool = planState.placements.filter(p => p.type === 'free' && p.sourceLabel !== 'fresh solved cube' && !p.placed);
+  const freeFromPool = planState.placements.filter(p => p.type === 'free' && p.sourceLabel !== 'fresh solved cube' && !p.placed && !p.inPlace);
   if (freeFromPool.length === 0) return '';
 
   const byPattern = new Map(); // mosaicPattern -> { count, lineNums: [] }
@@ -7565,6 +7592,7 @@ function buildFreeMatchHuntingListHtml(planState) {
 
 function sourceLabelDisplay(p) {
   if (p.setAside) return 'the cube you set aside for this spot';
+  if (p.inPlace) return 'the cube already in this spot';
   const loc = p.originalLocation;
   const whereText = loc
     ? (loc.boardLabel ? `board ${loc.boardLabel}, ${loc.spot ? `spot ${loc.spot} (row ${loc.row}, col ${loc.col})` : `row ${loc.row}, col ${loc.col}`}` : `row ${loc.row}, col ${loc.col}`)
@@ -7598,6 +7626,13 @@ function sourceLabelDisplay(p) {
     return `"${loc.mosaicName}" ${whereText} (if not yet taken apart &mdash; if it has been, you'll need your own way to tell this cube apart from your other loose ones)`;
   }
   return p.sourceLabel;
+}
+
+// The walkthrough's "which cube do I pick up?" line.
+function cubeToUseHtml(p, planState) {
+  if (placementNeedsStartChoice(p, planState)) return 'any cube from your pile';
+  if (p.startSource === 'painted') return 'the cube you painted for this spot';
+  return sourceLabelDisplay(p);
 }
 
 function exportPlanText(planState, placements) {
@@ -10031,7 +10066,7 @@ function openCubeViewer(placementIndex) {
         <button class="cube-viewer-close" id="cubeViewerCloseBtn" aria-label="Close 3D viewer">&times;</button>
       </div>
       <div id="viewerBackupSlot"></div>
-      ${placement.setAside && !placement.placed ? '<div class="backup-reminder"><span>Use the cube you set aside for this spot.</span></div>' : ''}
+      ${placement.placed ? '' : `<div class="backup-reminder" id="cubeViewerCubeToUse"><span><strong>Cube to use:</strong> ${cubeToUseHtml(placement, planState)}.</span></div>`}
       <div class="cube-viewer-body">
       <div class="cube-viewer-col-cube">
         <div class="cube-orient-wrap">

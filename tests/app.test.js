@@ -773,3 +773,27 @@ test('correcting from a PDF changes only the cubes that differ and keeps progres
   assert.deepEqual(plan.targetsInput.split('\n').filter(Boolean), fromPdf);
   assert.equal(t.planImportDifferences(plan, fromPdf).length, 0);
 });
+
+test('cubes from a same-size saved mosaic are turned where they sit', () => {
+  const { t } = app;
+  const lines = [scrambled(), t.solvedStateString(), scrambled("R U F'"), scrambled('L2 D B')];
+  t.restoreSavedExportFromBackupJson(JSON.stringify({ name: 'InPlace', lines, positions: [1, 2, 3, 4], sourceGeometry: { width: 2, blockOrder: true, boardWidth: 2, boardHeight: 2 } }));
+  const start = [{ id: 1, type: 'lastExport', exportName: 'InPlace', pasteText: '' }];
+  // Spot 1 wants a plain white face. The solved cube in spot 2 would match, but taking it leaves a hole.
+  const plan = buildPlan(['WWWWWWWWW', 'WWWWWWWWW', 'WYROBGWYR', 'GGGYYYBBB'], start, 2);
+  assert.equal(plan.placements.length, 4);
+  plan.placements.forEach((p, i) => {
+    assert.equal(p.inPlace, true);
+    assert.equal(p.startStr, lines[i]);
+    assert.equal(p.sourceLineIdx, i);
+    assert.match(t.cubeToUseHtml(p, plan), /already in this spot/);
+  });
+  assert.equal(plan.placements[1].type, 'free');
+  assert.ok(plan.placements[0].moveCount > 0);
+
+  // A different size can't be matched spot for spot, so it says where to fetch each cube.
+  const other = buildPlan(['WWWWWWWWW', 'WYROBGWYR', 'GGGYYYBBB', 'RRRRRRRRW'], start, 4);
+  const fetched = other.placements.find(p => p.mosaicPattern === 'WWWWWWWWW');
+  assert.equal(!!fetched.inPlace, false);
+  assert.match(t.cubeToUseHtml(fetched, other), /InPlace.*board A1.*spot/);
+});
