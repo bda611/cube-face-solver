@@ -10066,7 +10066,6 @@ function openCubeViewer(placementIndex) {
         <button class="cube-viewer-close" id="cubeViewerCloseBtn" aria-label="Close 3D viewer">&times;</button>
       </div>
       <div id="viewerBackupSlot"></div>
-      ${placement.placed ? '' : `<div class="backup-reminder" id="cubeViewerCubeToUse"><span><strong>Cube to use:</strong> ${cubeToUseHtml(placement, planState)}.</span></div>`}
       <div class="cube-viewer-body">
       <div class="cube-viewer-col-cube">
         <div class="cube-orient-wrap">
@@ -10094,6 +10093,7 @@ function openCubeViewer(placementIndex) {
             : 100 * (navPos + 1) / Math.max(1, navigable.length)).toFixed(1)}%;"></div>
         </div>
       </div>` : `<div style="padding:2px 16px 10px; font-size:0.72rem; color:var(--text-dim);">FREE match &mdash; no moves needed. Show the correct face directly.</div>`}
+      ${placement.placed ? '' : `<div class="backup-reminder" id="cubeViewerCubeToUse"><span><strong>Cube to use:</strong> ${cubeToUseHtml(placement, planState)}.</span></div>`}
       <div style="display:flex; align-items:center; gap:8px; padding:4px 16px;">
         <div class="cube-viewer-step-label" id="cubeViewerStepLabel" style="flex:1; padding:0;"></div>
         <button id="cubeViewerLargeTextBtn" style="flex-shrink:0; padding:2px 8px; border-radius:5px; font-size:0.68rem; font-weight:700; cursor:pointer; border:1px solid ${viewerLargeText ? 'var(--accent)' : 'var(--border)'}; background:${viewerLargeText ? 'var(--accent)' : 'var(--control)'}; color:${viewerLargeText ? 'var(--on-accent)' : 'var(--text)'};" title="Toggle large move text">A+</button>
