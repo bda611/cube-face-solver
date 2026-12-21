@@ -973,6 +973,7 @@
   section.phase > .section-heading:focus { outline: none; }
   .target-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .target-details { margin-top: 12px; }
+  .restore-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
   .target-details .accordion-body .matcher-row:last-child { margin-bottom: 0; }
   @media (max-width: 480px) { .phase-chip { flex-direction: column; gap: 2px; font-size: 0.75rem; padding: 4px; } }
 
@@ -3890,6 +3891,7 @@ let appState = {
   patternPhase: null,      // which step is showing (1-3); null = decide on first render
   targetTab: (() => { try { return localStorage.getItem('cubeFaceSolver.targetTab') === 'pdf' ? 'pdf' : 'photo'; } catch (e) { return 'photo'; } })(),
   targetDetailsOpen: false,
+  manageSavedOpen: false,
   photoUsed: null,         // { width, height } after "Use this mosaic" in the photo tab
   // The physical backing board's size, in cubes. DELIBERATELY separate
   // from patternSectionWidth/Height above: those describe the source
@@ -4985,30 +4987,15 @@ function render() {
     <p class="subtitle">Build a real, verified turn-by-turn plan for a mosaic of cubes&nbsp;&mdash; no disassembly needed.</p>
 
     <div id="modeBody"></div>
-
-    <div class="panel">
-      <h2><span class="step-num">·</span> Saved cube states (for reuse in your next mosaic)</h2>
-      <p class="panel-desc">${appState.solveLog.length === 0
-        ? 'No solves recorded yet this session. After each real solve, the cube\'s verified resulting state is saved here automatically.'
-        : `${appState.solveLog.length} solve${appState.solveLog.length === 1 ? '' : 's'} recorded this session.`}</p>
-      <button class="secondary-btn" id="exportSolveLogBtn" ${appState.solveLog.length === 0 ? 'disabled' : ''}>Download as .txt</button>
-      <button class="secondary-btn" id="saveAsNamedExportBtn" ${appState.solveLog.length === 0 ? 'disabled' : ''}>Save for "Use last mosaic's pattern" picker</button>
-      <button class="secondary-btn" id="restoreBackupBtn">&#8593; Restore from backup file</button>
-      <input type="file" id="restoreBackupFileInput" accept=".json,application/json" style="display:none;">
-      <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:0.78rem; color:var(--text-dim); cursor:pointer;">
-        <input type="checkbox" id="autoBackupCheck" ${appState.autoBackupOnSave ? 'checked' : ''} style="accent-color:var(--accent);">
-        Automatically download a backup file whenever I save or update a mosaic pattern
-      </label>
-      <div id="restoreBackupStatus" style="min-height:1.1em; margin-top:6px; font-size:0.75rem;" aria-live="polite"></div>
-      <div id="savedExportsListArea"></div>
-    </div>
   `;
 
-  document.getElementById('exportSolveLogBtn').onclick = handleExportSolveLog;
-  document.getElementById('saveAsNamedExportBtn').onclick = handleSaveAsNamedExport;
-  document.getElementById('savedExportsListArea').innerHTML = buildSavedExportsListHtml();
-  wireSavedExportsList();
-  document.getElementById('autoBackupCheck').onchange = (e) => { appState.autoBackupOnSave = e.target.checked; };
+  renderPatternMode();
+
+  // Restore from backup file and the saved-mosaic list now live in Step 1.
+  const savedListArea = document.getElementById('savedExportsListArea');
+  if (savedListArea) { savedListArea.innerHTML = buildSavedExportsListHtml(); wireSavedExportsList(); }
+  const manageBox = document.getElementById('manageSavedBox');
+  if (manageBox) { manageBox.hidden = loadSavedExports().length === 0; manageBox.ontoggle = () => { appState.manageSavedOpen = manageBox.open; }; }
   document.getElementById('restoreBackupBtn').onclick = () => document.getElementById('restoreBackupFileInput').click();
   document.getElementById('restoreBackupFileInput').onchange = (e) => {
     const file = e.target.files && e.target.files[0];
@@ -5033,14 +5020,13 @@ function render() {
           ? `<span style="color:var(--success);">&#10003; Restored your mosaic progress: ${result.placed} of ${result.total} cubes placed.</span>`
           : `<span style="color:var(--success);">&#10003; Restored as "${result.finalName}"${picked ? ', and selected it as your starting cubes' : ''}.</span>`;
       if (result.ok) render();
-      const statusNow = document.getElementById('restoreBackupStatus'); // render() replaces the original element
+      // render() replaces the original element. A restored plan opens Step 3, so say so there too.
+      const statusNow = document.getElementById(isPlan && result.ok ? 'restoreNotice3' : 'restoreBackupStatus');
       if (statusNow) statusNow.innerHTML = message;
     };
     reader.onerror = () => { if (statusEl) statusEl.innerHTML = `<span style="color:var(--error);">Couldn't read that file.</span>`; };
     reader.readAsText(file);
   };
-
-  renderPatternMode();
 }
 
 // ---------------------------------------------------------------------
@@ -5605,6 +5591,9 @@ function phaseNavHtml() {
     `<button type="button" class="phase-chip" data-go="${n}" ${appState.patternPhase === n ? 'aria-current="step"' : ''}><span class="phase-num">${n}</span>${label}</button>`).join('')}</nav>`;
 }
 function setPhase(n) {
+  // Step 1 lists saved mosaics, which can change while you're on Step 3
+  // (saving a finished mosaic), so redraw it fresh when you go there.
+  if (n === 1 && appState.patternPhase !== 1) { appState.patternPhase = 1; render(); }
   appState.patternPhase = n;
   document.getElementById('app').classList.toggle('wide', n === 2);
   document.querySelectorAll('section.phase').forEach(sec => { sec.hidden = Number(sec.dataset.phase) !== n; });
@@ -5672,6 +5661,49 @@ function mountMaker() {
   makerHost.dispatchEvent(new Event('mm-shown'));
 }
 
+// Shown in Step 3 once every cube is placed and the finish prompt hasn't been
+// answered yet -- however the last cube got marked (walkthrough or checklist).
+// Afterwards a small link stays, in case the pattern needs saving again.
+let finishedSaveNaming = false;
+function finishedSaveCardHtml(planState) {
+  if (!planState || planState.status !== 'done' || !planState.placements.length || !planState.placements.every(p => p.placed)) return '';
+  if (planState.mosaicCompleteAcknowledged && !finishedSaveNaming) {
+    return `<div style="text-align:right; margin:-6px 0 10px;"><button type="button" class="reset-link" id="finishedSaveAgainBtn" style="margin:0;">Save this mosaic's pattern for reuse</button></div>`;
+  }
+  const defaultName = `Mosaic ${new Date().toLocaleDateString()}`;
+  return `<div class="result-box" id="finishedSaveCard" style="margin:0 0 14px; border-color:var(--free);">
+    <div class="status" style="color:var(--free);">&#127881; Mosaic finished! Save its pattern for your next mosaic?</div>
+    ${finishedSaveNaming ? `
+      <label for="finishedSaveName" style="font-size:0.82rem;">Name</label>
+      <input type="text" id="finishedSaveName" class="pattern-input" style="margin:4px 0 8px;" value="${defaultName.replace(/"/g, '&quot;')}">
+      <div id="finishedSaveStatus" style="min-height:1.1em; font-size:0.78rem;" aria-live="polite"></div>
+      <button type="button" class="secondary-btn" id="finishedSaveBtn" style="margin:0 8px 0 0;">Save</button>
+      <button type="button" class="secondary-btn" id="finishedSaveBackBtn" style="margin:0;">Back</button>`
+    : `<button type="button" class="secondary-btn" id="finishedSaveYesBtn" style="margin:0 8px 0 0;">Yes, save it</button>
+      <button type="button" class="secondary-btn" id="finishedSaveNoBtn" style="margin:0;">No thanks</button>`}
+  </div>`;
+}
+function wireFinishedSaveCard(planState) {
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  const done = () => { planState.mosaicCompleteAcknowledged = true; finishedSaveNaming = false; mosaicCongratsUiMode = null; savePlanRunProgress(planState); renderPlanResult(); };
+  on('finishedSaveYesBtn', () => { finishedSaveNaming = true; renderPlanResult(); const n = document.getElementById('finishedSaveName'); if (n) { n.focus(); n.select(); } });
+  on('finishedSaveAgainBtn', () => { finishedSaveNaming = true; renderPlanResult(); const n = document.getElementById('finishedSaveName'); if (n) { n.focus(); n.select(); } });
+  on('finishedSaveNoBtn', done);
+  on('finishedSaveBackBtn', () => { finishedSaveNaming = false; renderPlanResult(); });
+  on('finishedSaveBtn', () => {
+    const name = (document.getElementById('finishedSaveName').value || '').trim();
+    const statusEl = document.getElementById('finishedSaveStatus');
+    if (!name) { statusEl.innerHTML = '<span style="color:var(--error);">Please enter a name.</span>'; return; }
+    const { finalName, saved } = saveCurrentLogAsExport(name);
+    if (!saved) { statusEl.innerHTML = `<span style="color:var(--error);">"${finalName.replace(/</g, '&lt;')}" couldn't be saved -- browser storage is full or unavailable.</span>`; return; }
+    clearStorageWarning();
+    if (appState.autoBackupOnSave) downloadSavedExportBackup(finalName);
+    done();
+    const note = document.getElementById('restoreNotice3');
+    if (note) note.innerHTML = `<span style="color:var(--success);">&#10003; Saved as "${finalName.replace(/</g, '&lt;')}". Pick it under Step 1's Saved mosaic tab for your next mosaic.</span>`;
+  });
+}
+
 function renderPatternMode() {
   const el = document.getElementById('modeBody');
   const savedExports = loadSavedExports();
@@ -5707,6 +5739,16 @@ function renderPatternMode() {
       <div class="source-cards" id="sourceRowsContainer"></div>
       <button class="secondary-btn" id="addSourceRowBtn" style="margin-bottom:0;">+ Add another source</button>
       <p class="panel-desc" style="margin:6px 0 0; font-size:0.78rem;">Only for mixing cubes from more than one place. With a single saved mosaic of the same size, the app can tell you which board and spot to grab each cube from; adding a second source turns that off.</p>
+      <div class="restore-row">
+        <button type="button" class="secondary-btn" id="restoreBackupBtn" style="margin:0;">&#8593; Restore from backup file</button>
+        <span class="panel-desc" style="margin:0;">Your progress file or a saved mosaic file, if this browser has lost them.</span>
+        <input type="file" id="restoreBackupFileInput" accept=".json,application/json" style="display:none;">
+      </div>
+      <div id="restoreBackupStatus" style="min-height:1.1em; margin-top:6px; font-size:0.8rem;" aria-live="polite"></div>
+      <details class="accordion" id="manageSavedBox" ${appState.manageSavedOpen ? 'open' : ''} style="margin-top:8px;">
+        <summary>Manage saved mosaics</summary>
+        <div class="accordion-body"><div id="savedExportsListArea"></div></div>
+      </details>
     </div>
     <div class="phase-foot"><span></span><button type="button" class="primary phase-next" data-go="2">Next: Target mosaic &rarr;</button></div>
     </section>
@@ -5826,6 +5868,7 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
     <button class="primary" id="submitPlanBtn" ${!canSubmitPattern() ? 'disabled' : ''}>${submitPlanLabel()}</button>
 
     <div id="planRunStatusAnnouncer" class="sr-only" aria-live="polite" role="status"></div>
+    <div id="restoreNotice3" aria-live="polite" style="font-size:0.85rem; margin-top:8px;"></div>
     <div id="planResultArea"></div>
     <div class="phase-foot"><button type="button" class="secondary-btn phase-back" data-go="2">&larr; Target mosaic</button><span></span></div>
     </section>
@@ -7612,6 +7655,7 @@ function renderPlanResult() {
       })() : ''}
     </div>
     ${planState.status === 'done' && planState.placements.length > 0 ? `<div style="text-align:right; margin:-10px 0 12px;"><button type="button" class="reset-link" id="openReviewModeBtn" style="margin:0; font-size:0.78rem;">&#128269; Verify placement, row by row &rarr;</button></div>` : ''}
+    ${finishedSaveCardHtml(planState)}
     ${dashboardBlock}
     ${planState.status === 'done' ? `<div id="mosaicProgressArea3">${lastMosaicProgressHtml}</div>` : ''}
     ${planState.status === 'done' ? (() => {
@@ -8032,6 +8076,7 @@ function renderPlanResult() {
   }
   // Debounced: this path runs on every "mark placed" checkbox click, so
   // rapid clicking shouldn't force a full grid redraw per click.
+  wireFinishedSaveCard(planState);
   scheduleMosaicProgressPreview();
 }
 
