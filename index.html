@@ -660,14 +660,13 @@
     align-items: center;
     gap: 8px;
   }
-  .source-card .source-card-title input[type="radio"] { accent-color: var(--accent); }
-  .source-type-options { display: flex; flex-wrap: wrap; gap: 14px; }
-  .source-type-option { display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
-  .source-type-option input[type="radio"] { accent-color: var(--accent); margin: 0; cursor: pointer; }
-  .source-type-option input[type="radio"]:disabled { cursor: not-allowed; }
-  .source-type-option:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }
-  .source-type-option em { font-style: normal; font-weight: 400; opacity: 0.8; }
-  .source-card .source-card-body { margin-top: 8px; padding-left: 24px; }
+  .source-tabs { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 4px; padding: 4px; border-radius: 9px; background: var(--track); }
+  .source-tab { min-height: 44px; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text-dim); font: inherit; font-weight: 600; line-height: 1.25; text-align: center; cursor: pointer; }
+  .source-tab:hover:not(:disabled) { background: var(--panel); color: var(--text); }
+  .source-tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+  .source-tab:disabled { opacity: 0.5; cursor: not-allowed; }
+  .source-tab em { font-style: normal; font-weight: 400; }
+  .source-card .source-card-body { margin-top: 10px; }
   .source-card .source-card-body.disabled { opacity: 0.4; pointer-events: none; }
 
   select.pattern-input {
@@ -5925,33 +5924,31 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
 // row type (not just the absence of a choice): it's the default for
 // a new row, and it has no further inputs because a solved cube needs
 // no clarification. Rows beyond the first get a "remove" control.
+// The four kinds of starting cubes, shown as tabs on each source row.
+const SOURCE_TABS = [
+  ['lastExport', 'LastExport', "Saved mosaic's pattern"],
+  ['paste', 'Paste', 'Input color pattern'],
+  ['solved', 'Solved', 'Solved cubes'],
+  ['paint', 'Paint', 'Paint each cube as I go'],
+];
+
 function renderSourceRows(savedExports) {
   const container = document.getElementById('sourceRowsContainer');
   const noSavedExports = savedExports.length === 0;
   container.innerHTML = appState.patternStartRows.map((row, idx) => `
     <div class="source-card active" data-row-id="${row.id}">
       <div class="source-card-title" style="justify-content:space-between; align-items:flex-start;">
-        <div class="source-type-options" role="radiogroup" aria-label="Starting cube source for this row">
-          <label class="source-type-option">
-            <input type="radio" name="rowType${row.id}" id="rowTypeLastExport${row.id}" value="lastExport" ${row.type === 'lastExport' ? 'checked' : ''} ${noSavedExports ? 'disabled' : ''}>
-            <span>Saved mosaic's pattern${noSavedExports ? ' <em>(none saved yet)</em>' : ''}</span>
-          </label>
-          <label class="source-type-option">
-            <input type="radio" name="rowType${row.id}" id="rowTypePaste${row.id}" value="paste" ${row.type === 'paste' ? 'checked' : ''}>
-            <span>Input color pattern</span>
-          </label>
-          <label class="source-type-option">
-            <input type="radio" name="rowType${row.id}" id="rowTypeSolved${row.id}" value="solved" ${row.type === 'solved' ? 'checked' : ''}>
-            <span>Solved cubes</span>
-          </label>
-          <label class="source-type-option">
-            <input type="radio" name="rowType${row.id}" id="rowTypePaint${row.id}" value="paint" ${row.type === 'paint' ? 'checked' : ''}>
-            <span>Paint each cube as I go</span>
-          </label>
+        <div class="source-tabs" role="tablist" aria-label="Where this row's starting cubes come from">
+          ${SOURCE_TABS.map(([typeValue, idPart, label]) => {
+            const off = typeValue === 'lastExport' && noSavedExports;
+            const on = row.type === typeValue;
+            return `<button type="button" role="tab" class="source-tab" id="rowType${idPart}${row.id}" data-type="${typeValue}"
+              aria-selected="${on}" aria-controls="rowBody${row.id}" tabindex="${on ? 0 : -1}" ${off ? 'disabled title="No saved mosaics yet"' : ''}>${label}${off ? '<br><em>(none saved yet)</em>' : ''}</button>`;
+          }).join('')}
         </div>
         ${appState.patternStartRows.length > 1 ? `<button type="button" class="reset-link" style="margin:0; font-size:0.75rem;" id="removeRow${row.id}">remove</button>` : ''}
       </div>
-      <div class="source-card-body">
+      <div class="source-card-body" role="tabpanel" id="rowBody${row.id}" aria-labelledby="rowType${(SOURCE_TABS.find(t => t[0] === row.type) || SOURCE_TABS[0])[1]}${row.id}">
         ${row.type === 'lastExport' ? `
           <select class="pattern-input" id="rowExport${row.id}" aria-label="Choose a saved export to use as the starting source">
             <option value="">-- choose a saved export --</option>
@@ -5970,13 +5967,27 @@ function renderSourceRows(savedExports) {
   `).join('');
 
   appState.patternStartRows.forEach(row => {
-    [['lastExport', 'LastExport'], ['paste', 'Paste'], ['solved', 'Solved'], ['paint', 'Paint']].forEach(([typeValue, idPart]) => {
-      const radio = document.getElementById(`rowType${idPart}${row.id}`);
-      if (radio) radio.onchange = (e) => {
-        if (!e.target.checked) return;
-        row.type = typeValue;
-        appState.patternPlanState = null;
-        render();
+    const tabs = SOURCE_TABS.map(([, idPart]) => document.getElementById(`rowType${idPart}${row.id}`)).filter(Boolean);
+    const choose = (tab) => {
+      if (tab.disabled || tab.dataset.type === row.type) return;
+      row.type = tab.dataset.type;
+      appState.patternPlanState = null;
+      render();
+      const again = document.getElementById(tab.id); // render() rebuilt the tabs; keep keyboard focus on this one
+      if (again) again.focus();
+    };
+    tabs.forEach((tab, i) => {
+      tab.onclick = () => choose(tab);
+      // Arrow keys move between tabs, as in any tab list. Disabled tabs are skipped.
+      tab.onkeydown = (e) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        let next = null;
+        if (step) { for (let k = 1; k <= tabs.length; k++) { const t = tabs[(i + step * k + tabs.length * k) % tabs.length]; if (!t.disabled) { next = t; break; } } }
+        else if (e.key === 'Home') next = tabs.find(t => !t.disabled);
+        else if (e.key === 'End') next = [...tabs].reverse().find(t => !t.disabled);
+        if (!next) return;
+        e.preventDefault();
+        choose(next);
       };
     });
     const removeBtn = document.getElementById(`removeRow${row.id}`);
