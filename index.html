@@ -604,6 +604,12 @@
   #paintMsg.paint-msg-error { color:var(--error); font-weight:600; }
   .paint-cell.paint-cursor { outline:3px solid #e532c8; outline-offset:1px; position:relative; z-index:2; }
   #paintCursorLabel { padding:6px 16px 0; font-size:0.82rem; font-weight:600; }
+  .paint-label-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; padding-right:16px; }
+  .paint-skip { display:inline-flex; align-items:center; gap:8px; padding-top:6px; font-size:0.78rem; color:var(--text-dim); cursor:pointer; user-select:none; }
+  .paint-skip input { appearance:none; -webkit-appearance:none; width:34px; height:20px; margin:0; border-radius:10px; background:var(--track); border:1px solid var(--border); position:relative; cursor:pointer; transition:background .15s; flex-shrink:0; }
+  .paint-skip input::before { content:''; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); transition:transform .15s; }
+  .paint-skip input:checked { background:var(--accent); border-color:var(--accent); }
+  .paint-skip input:checked::before { transform:translateX(14px); }
   #paintMatchOffer:not([hidden]) { display:flex; align-items:center; gap:12px; margin:8px 16px 0; padding:10px 12px; border:1px solid var(--accent); border-radius:8px; background:#edf3fd; font-size:0.8rem; }
   .paint-offer-body { min-width:0; }
   .paint-offer-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
@@ -10433,6 +10439,11 @@ function openCubePainter(placementIndex) {
   // filled in because only one color is possible (see deduceCubeStickers).
   const painted = new Array(54).fill(false);
   let auto = new Set();
+  // Off: typing goes through every sticker in order, so typing from the cube
+  // without watching the screen can't slip; a typed color that disagrees with
+  // a filled-in sticker is caught right away. On: typing jumps over them.
+  let skipFilled = false;
+  try { skipFilled = localStorage.getItem('cubeFaceSolver.skipFilled') === '1'; } catch (e) {}
   const toCubeString = () => paint.map(c => MOSAIC_CODE_TO_CUBE_LETTER[c]).join('');
 
   closeCubeViewer();
@@ -10502,7 +10513,10 @@ function openCubePainter(placementIndex) {
           <div class="paint-net-row">${faceHtml('D')}</div>
         </div>
       </div>
-      <div id="paintCursorLabel"></div>
+      <div class="paint-label-row">
+        <div id="paintCursorLabel"></div>
+        <label class="paint-skip" for="paintSkipFilled"><input type="checkbox" role="switch" id="paintSkipFilled"> Skip stickers filled in for me</label>
+      </div>
       <div id="paintAutoNote" aria-live="polite"></div>
       <div id="paintMsg" role="status" aria-live="polite"></div>
       <div id="paintMatchOffer" hidden></div>
@@ -10578,8 +10592,8 @@ function openCubePainter(placementIndex) {
     if (painterViewer) painterViewer.setState(toCubeString());
     updateCounts();
   };
-  // Typing skips stickers that were filled in for you.
-  const skipAuto = () => { while (cursorPos < PAINT_ENTRY_ORDER.length && auto.has(PAINT_ENTRY_ORDER[cursorPos])) cursorPos++; };
+  // With the switch on, typing jumps over stickers that were filled in for you.
+  const skipAuto = () => { if (skipFilled) while (cursorPos < PAINT_ENTRY_ORDER.length && auto.has(PAINT_ENTRY_ORDER[cursorPos])) cursorPos++; };
 
   // The cursor is the next sticker a typed color goes to. The 3D view follows
   // it around the cube, so the sticker being asked about is always in view.
@@ -10609,7 +10623,17 @@ function openCubePainter(placementIndex) {
     setActive(code);
     skipAuto();
     if (cursorPos >= PAINT_ENTRY_ORDER.length) return;
-    setSticker(PAINT_ENTRY_ORDER[cursorPos], code);
+    const i = PAINT_ENTRY_ORDER[cursorPos];
+    const expected = auto.has(i) ? paint[i] : null;
+    setSticker(i, code);
+    if (expected && expected !== code) {
+      // Typed over a filled-in sticker with a different color: probably a slip.
+      setFlags([i]);
+      const name = c => PALETTE.find(p => p.code === c).name.toLowerCase();
+      const note = overlay.querySelector('#paintAutoNote');
+      note.className = 'paint-msg-error';
+      note.textContent = `You typed ${name(code)}, but from the other stickers this one can only be ${name(expected)}. Check it (outlined), or one of the stickers before it.`;
+    }
     cursorPos++;
     skipAuto();
     showCursor();
@@ -10623,6 +10647,15 @@ function openCubePainter(placementIndex) {
   };
 
   overlay.querySelectorAll('.paint-swatch').forEach(b => { b.onclick = () => setActive(b.dataset.code); });
+  const skipSwitch = overlay.querySelector('#paintSkipFilled');
+  skipSwitch.checked = skipFilled;
+  skipSwitch.onchange = () => {
+    skipFilled = skipSwitch.checked;
+    try { localStorage.setItem('cubeFaceSolver.skipFilled', skipFilled ? '1' : '0'); } catch (e) {}
+    skipAuto();
+    showCursor();
+    skipSwitch.blur(); // so typed letters go back to painting
+  };
   setActive(activeCode);
   updateCounts();
   renderBackupReminder(overlay.querySelector('#paintBackupSlot'), planState);
@@ -10811,7 +10844,7 @@ function openCubePainter(placementIndex) {
     if (e.key === 'Backspace') {
       e.preventDefault();
       let back = cursorPos - 1;
-      while (back >= 0 && auto.has(PAINT_ENTRY_ORDER[back])) back--;
+      if (skipFilled) while (back >= 0 && auto.has(PAINT_ENTRY_ORDER[back])) back--;
       if (back < 0) return;
       cursorPos = back;
       setSticker(PAINT_ENTRY_ORDER[cursorPos], 'W', false);
