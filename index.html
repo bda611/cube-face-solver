@@ -496,6 +496,13 @@
   .match-stat.free .num { color: var(--success); }
   .match-stat.remaining .num { color: var(--accent-text); }
   .match-stat:not(.free):not(.remaining) .num { color: var(--free); }
+  /* Step 3: board map and Live build progress side by side; stacked on a narrow screen. */
+  .build-overview { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; margin:4px 0 14px; }
+  .build-overview > .board-dashboard { flex:1 1 280px; margin:0; }
+  .build-overview > #mosaicProgressArea3 { flex:0 1 auto; max-width:100%; }
+  .build-overview > #mosaicProgressArea3:empty { display:none; }
+  .build-overview #mosaicProgressArea3 h3 { margin-top:0 !important; }
+  .build-overview #mosaicProgressArea3 p { max-width:300px; }
   .board-dashboard { margin: 4px 0 14px; padding: 10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--sunken); }
   .board-dash-head { display:flex; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; font-size:0.8rem; margin-bottom:8px; }
   .board-map { display:grid; gap:3px; }
@@ -7860,8 +7867,10 @@ function renderPlanResult() {
     </div>
     ${planState.status === 'done' && planState.placements.length > 0 ? `<div style="text-align:right; margin:-10px 0 12px;"><button type="button" class="reset-link" id="openReviewModeBtn" style="margin:0; font-size:0.78rem;">&#128269; Verify placement, row by row &rarr;</button></div>` : ''}
     ${finishedSaveCardHtml(planState)}
-    ${dashboardBlock}
-    ${planState.status === 'done' ? `<div id="mosaicProgressArea3">${lastMosaicProgressHtml}</div>` : ''}
+    <div class="build-overview">
+      ${dashboardBlock}
+      ${planState.status === 'done' ? `<div id="mosaicProgressArea3">${lastMosaicProgressHtml}</div>` : ''}
+    </div>
     ${planState.status === 'done' ? (() => {
       const total = planState.placements.length;
       const pct = total === 0 ? 0 : Math.round(100 * placedCount / total);
