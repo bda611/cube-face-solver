@@ -4335,6 +4335,25 @@ function solvedStateString() {
 // original W/Y/R/O/B/G letters (for display and for allFaceOrientations
 // comparisons against pool cubes), cubeGrid is the SAME 9 cells as a
 // 3x3 array of cubejs U/R/F/D/L/B letters (what solveForFace needs).
+// Text copied from the Cube mosaic maker starts with a settings line, e.g.
+// "#cube-mosaic width=40 height=50 board=10x10". This applies those settings
+// and returns the text without it, so pasting is the only step.
+function applyMosaicMakerHeader(text) {
+  const m = /^\s*#cube-mosaic\b([^\n]*)\n?/.exec(text);
+  if (!m) return null;
+  const num = key => { const v = new RegExp(`\\b${key}=(\\d+)`).exec(m[1]); return v ? parseInt(v[1], 10) : null; };
+  const width = num('width'), height = num('height');
+  const board = /\bboard=(\d+)x(\d+)/.exec(m[1]);
+  if (width) appState.patternMosaicWidth = width;
+  if (width && height) appState.patternExpectedCount = width * height;
+  if (board) {
+    appState.patternBlockOrder = true;
+    appState.patternBoardWidth = parseInt(board[1], 10);
+    appState.patternBoardHeight = parseInt(board[2], 10);
+  }
+  return text.slice(m[0].length);
+}
+
 function parseMosaicTargets(text) {
   const lines = text.split('\n');
   const targets = [];
@@ -5846,6 +5865,15 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
     render();
   };
   document.getElementById('patternTargetBox').oninput = (e) => {
+    const stripped = applyMosaicMakerHeader(e.target.value);
+    if (stripped !== null) {
+      appState.patternTargetInput = stripped;
+      appState.patternPlanState = null;
+      appState.patternCountMismatchAcked = false;
+      appState.patternDuplicateTargetAcked = false;
+      render(); // shows the width and board settings the pasted text carried
+      return;
+    }
     appState.patternTargetInput = e.target.value;
     appState.patternPlanState = null;
     appState.patternCountMismatchAcked = false; // input changed -- any prior "submit anyway" no longer applies

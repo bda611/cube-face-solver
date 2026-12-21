@@ -884,3 +884,12 @@ test('a spot with a set-aside cube says to use that cube, not paint a new one', 
   assert.match(say, /set aside earlier/);
   assert.match(say, /no turns are needed/);
 });
+
+test('text from the mosaic maker sets the width and board layout itself', () => {
+  const { t } = app;
+  Object.assign(t.appState, { patternMosaicWidth: null, patternBlockOrder: false, patternBoardWidth: 5, patternBoardHeight: 5, patternExpectedCount: null });
+  const rest = t.applyMosaicMakerHeader('#cube-mosaic width=40 height=50 board=10x10\nWWWWWWWWW\nGGGGGGGGG');
+  assert.equal(rest, 'WWWWWWWWW\nGGGGGGGGG');
+  assert.deepEqual([t.appState.patternMosaicWidth, t.appState.patternExpectedCount, t.appState.patternBlockOrder, t.appState.patternBoardWidth, t.appState.patternBoardHeight], [40, 2000, true, 10, 10]);
+  assert.equal(t.applyMosaicMakerHeader('WWWWWWWWW'), null, 'ordinary text is left alone');
+});
