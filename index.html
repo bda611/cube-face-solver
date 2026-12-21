@@ -1016,13 +1016,7 @@
   #mmHost details.mm-cols[open] summary::before { transform: rotate(90deg); }
   #mmHost .mm-crow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--mm-line); }
   #mmHost .mm-crow input[type=color] { width: 52px; height: 40px; border: 1px solid var(--mm-line); border-radius: 6px; padding: 2px; background: var(--mm-bg); }
-  #mmHost .mm-crow { border-radius: 8px; }
-  #mmHost .mm-crow.mm-pickrow { background: var(--mm-panel); box-shadow: inset 3px 0 0 var(--mm-blue); }
-  #mmHost button.mm-cname { border: 0; background: none; padding: 0; min-height: 40px; text-align: left; font-weight: 500; cursor: default; justify-self: start; }
-  #mmHost .mm-pickrow button.mm-cname, #mmHost .mm-cols:has(.mm-dropper:not([hidden])) button.mm-cname { cursor: pointer; }
-  #mmHost .mm-nexttap { margin: 10px 0 0; font-size: 14px; }
-  #mmHost .mm-dropper[hidden], #mmHost .mm-nexttap[hidden] { display: none; }
-  #mmHost .mm-dropper { max-width: 100%; border-radius: 8px; cursor: crosshair; display: block; margin: 10px 0; }
+  #mmHost .mm-cname { font-weight: 500; }
   #mmHost .mm-grid { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   #mmHost .mm-grid9 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 720px; }
   @media (max-width: 520px) { #mmHost .mm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -5367,14 +5361,8 @@ host.innerHTML=`
   <p class="mm-note" style="margin-top:2px"><strong>Sharpen edges:</strong> makes outlines such as eyes and ears stand out.</p>
   <details class="mm-cols" id="mm-colsBox">
     <summary>Your cube colors</summary>
-    <p class="mm-note">These are your cubes' colors, measured from photos of your finished mosaics. If a new batch of cubes looks different, choose a photo of them in good daylight and tap each color in turn. Uncheck a color to keep it out of the mosaic.</p>
+    <p class="mm-note">These are your cubes' colors, measured from photos of your finished mosaics. Click a swatch to adjust a color, or uncheck a color to keep it out of the mosaic.</p>
     <div id="mm-colRows"></div>
-    <div class="mm-bar" style="margin-top:10px">
-      <span class="mm-file"><input type="file" id="mm-cubePhoto" accept="image/*"><label for="mm-cubePhoto">Photo of your cubes</label></span>
-      <button type="button" id="mm-colReset">Reset to my cube colors</button>
-    </div>
-    <p class="mm-nexttap" id="mm-nextTap" hidden aria-live="polite"></p>
-    <canvas class="mm-dropper" id="mm-dropper" hidden aria-label="Photo of your cubes. Tap a color to sample it."></canvas>
     <p class="mm-note" id="mm-colMsg" aria-live="polite" style="margin-bottom:12px"></p>
   </details>
 </div>
@@ -5501,21 +5489,10 @@ $('file').onchange=()=>{const f=$('file').files[0];if(f)loadPic(f,im=>{$('sample
 stage.ondragover=e=>e.preventDefault();stage.ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)loadPic(f,im=>{$('sampleNote').textContent='';setImage(im)},()=>{})};
 
 // ── Your cube colors ──
-let pickFor=0;
-// Each row: swatch (click to adjust by hand), name, and Use. Once a cube photo is
-// loaded, the row the next tap will set is highlighted, and clicking a name picks it.
-const sampling=()=>!$('dropper').hidden;
-function nextTap(){const n=$('nextTap');n.hidden=!sampling();n.innerHTML=`Next tap sets: <strong>${STD[pickFor][2]}</strong>`;
-  host.querySelectorAll('.mm-crow').forEach((r,i)=>r.classList.toggle('mm-pickrow',sampling()&&i===pickFor))}
-function colRows(){$('colRows').innerHTML=STD.map((c,i)=>`<div class="mm-crow"><input type="color" id="mm-cc${i}" value="${cols[i].hex}" aria-label="${c[2]} color"><button type="button" class="mm-cname" id="mm-cn${i}">${c[2]}</button><label class="mm-check" for="mm-on${i}"><input type="checkbox" id="mm-on${i}" ${cols[i].on?'checked':''}> Use</label></div>`).join('');
-  STD.forEach((c,i)=>{$('cn'+i).onclick=()=>{if(!sampling())return;pickFor=i;nextTap();$('colMsg').textContent=''};$('cc'+i).oninput=()=>{cols[i].hex=$('cc'+i).value;usePalette()};
-    $('on'+i).onchange=()=>{if(!$('on'+i).checked&&cols.filter(x=>x.on).length<=2){$('on'+i).checked=true;$('colMsg').textContent='Keep at least two colors.';return}cols[i].on=$('on'+i).checked;usePalette();$('colMsg').textContent=''}});
-  nextTap()}
-$('colReset').onclick=()=>{cols=STD.map((c,i)=>({hex:c[1],on:cols[i].on}));usePalette();colRows();$('colMsg').textContent='Reset to your cube colors.'};
-$('cubePhoto').onchange=()=>{const f=$('cubePhoto').files[0];if(!f)return;loadPic(f,im=>{const c=$('dropper'),s=Math.min(1,900/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.hidden=false;pickFor=0;nextTap();$('colMsg').textContent='Tap a sticker of that color in the photo. To redo just one color, click its name first.'},()=>{$('colMsg').textContent="That photo couldn't be opened."})};
-$('dropper').onclick=e=>{const c=$('dropper'),r=c.getBoundingClientRect(),x=Math.round((e.clientX-r.left)*c.width/r.width),y=Math.round((e.clientY-r.top)*c.height/r.height),R=4;
-  const d=c.getContext('2d').getImageData(Math.max(0,x-R),Math.max(0,y-R),R*2+1,R*2+1).data;let t=[0,0,0],n=0;for(let i=0;i<d.length;i+=4){t[0]+=d[i];t[1]+=d[i+1];t[2]+=d[i+2];n++}
-  cols[pickFor].hex=rgb2hex(t.map(v=>v/n));usePalette();const done=STD[pickFor][2];pickFor=(pickFor+1)%6;colRows();$('colMsg').textContent=`${done} set.`};
+// Each row: swatch (click to adjust by hand), name, and Use.
+function colRows(){$('colRows').innerHTML=STD.map((c,i)=>`<div class="mm-crow"><input type="color" id="mm-cc${i}" value="${cols[i].hex}" aria-label="${c[2]} color"><span class="mm-cname">${c[2]}</span><label class="mm-check" for="mm-on${i}"><input type="checkbox" id="mm-on${i}" ${cols[i].on?'checked':''}> Use</label></div>`).join('');
+  STD.forEach((c,i)=>{$('cc'+i).oninput=()=>{cols[i].hex=$('cc'+i).value;usePalette()};
+    $('on'+i).onchange=()=>{if(!$('on'+i).checked&&cols.filter(x=>x.on).length<=2){$('on'+i).checked=true;$('colMsg').textContent='Keep at least two colors.';return}cols[i].on=$('on'+i).checked;usePalette();$('colMsg').textContent=''}})}
 
 // ── The picture at one pixel per sticker: each the exact average of the area it covers ──
 function crop(){const tw=W*3,th=H*3,k=Math.max(1,Math.min(Math.round(box.w/tw),Math.round(box.h/th),12)),sw=tw*k,sh=th*k;
