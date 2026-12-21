@@ -528,7 +528,7 @@
     border-radius: 5px;
     flex-shrink: 0;
   }
-  .match-item .match-detail { color: var(--text-dim); flex: 1; line-height: 1.4; }
+  .match-item .match-detail { color: var(--text-dim); flex: 1; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; } /* long patterns wrap instead of pushing the buttons off a phone screen */
   .match-item .match-detail strong { color: var(--text); font-weight: 600; }
   .pool-tag {
     display: inline-block;
@@ -3161,16 +3161,17 @@
 const FACE_ORDER = ['U', 'R', 'F', 'D', 'L', 'B'];
 const FACE_FULL_NAMES = { U: 'Up', R: 'Right', F: 'Front', D: 'Down', L: 'Left', B: 'Back' };
 
-// Default palette -- generic labels since we don't assume the user's
-// actual cube color scheme. The user just needs to be CONSISTENT:
-// whichever swatch they put at a face's center defines that face.
+// Display colors for the six stickers, measured from photos of the user's
+// own MoYu Cube Mosaic Art Gallery cubes (room tint removed), so what's on
+// screen matches the cubes in hand. Only for drawing: the Ruwix PDF reader
+// recognizes colors with its own RUWIX_COLORS list.
 const PALETTE = [
-  { id: 'c0', hex: '#ffffff', name: 'White', code: 'W' },
-  { id: 'c1', hex: '#ffd500', name: 'Yellow', code: 'Y' },
-  { id: 'c2', hex: '#b71234', name: 'Red', code: 'R' },
-  { id: 'c3', hex: '#ff5800', name: 'Orange', code: 'O' },
-  { id: 'c4', hex: '#0046ad', name: 'Blue', code: 'B' },
-  { id: 'c5', hex: '#009b48', name: 'Green', code: 'G' },
+  { id: 'c0', hex: '#f5f5f5', name: 'White', code: 'W' },
+  { id: 'c1', hex: '#f7db2a', name: 'Yellow', code: 'Y' },
+  { id: 'c2', hex: '#c50f16', name: 'Red', code: 'R' },
+  { id: 'c3', hex: '#f97114', name: 'Orange', code: 'O' },
+  { id: 'c4', hex: '#035ca8', name: 'Blue', code: 'B' },
+  { id: 'c5', hex: '#33b156', name: 'Green', code: 'G' },
 ];
 const CODE_TO_PALETTE_ID = {};
 PALETTE.forEach(p => { CODE_TO_PALETTE_ID[p.code] = p.id; });
@@ -9208,7 +9209,7 @@ const CUBE3D_AXIS_ANGLE = {
 };
 
 const CUBE3D_PALETTE_HEX = {
-  U: '#009b48', R: '#ffffff', F: '#b71234', D: '#0046ad', L: '#ffd500', B: '#ff5800',
+  U: '#33b156', R: '#f5f5f5', F: '#c50f16', D: '#035ca8', L: '#f7db2a', B: '#f97114', // the user's measured cube colors, as in PALETTE
 };
 const CUBE3D_FACE_COLOR_NAME = {
   U: 'Green', R: 'White', F: 'Red', D: 'Blue', L: 'Yellow', B: 'Orange',
