@@ -957,6 +957,87 @@
   .cam-actions button.rc-primary { background: var(--accent); color: var(--on-accent); font-weight: 600; border-color: var(--accent); text-align: center; }
   .cam-actions button.cam-active-good { background: var(--success-bg); border-color: var(--success); color: var(--success); font-weight: 600; }
   .cam-actions button.cam-active-bad { background: var(--error-bg); border-color: var(--error); color: var(--error); font-weight: 600; }
+
+  /* ── Step-by-step layout ── */
+  .container.wide { max-width: 900px; }
+  .phase-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 6px; }
+  .phase-chip { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text-dim); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+  .phase-chip:hover { color: var(--text); border-color: var(--accent); }
+  .phase-chip[aria-current="step"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .phase-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--track); color: var(--text); font-size: 0.75rem; flex-shrink: 0; }
+  .phase-chip[aria-current="step"] .phase-num { background: var(--on-accent); color: var(--accent); }
+  .phase-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 16px 0 24px; }
+  .phase-foot button.primary { width: auto; padding: 12px 20px; margin: 0; }
+  .phase-foot .secondary-btn { margin: 0; }
+  section.phase > .section-heading:first-child { margin-top: 18px; }
+  section.phase > .section-heading:focus { outline: none; }
+  .target-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .target-details { margin-top: 12px; }
+  .target-details .accordion-body .matcher-row:last-child { margin-bottom: 0; }
+  @media (max-width: 480px) { .phase-chip { flex-direction: column; gap: 2px; font-size: 0.75rem; padding: 4px; } }
+
+  /* ── Photo maker (Step 2, "From a photo"). Everything is scoped to #mmHost. ── */
+  #mmHost { --mm-ink: var(--text); --mm-dim: var(--text-dim); --mm-line: var(--border); --mm-panel: var(--sunken); --mm-blue: var(--accent); --mm-bg: var(--panel); margin-top: 14px; font-size: 15px; line-height: 1.5; color: var(--mm-ink); }
+  #mmHost * { box-sizing: border-box; min-width: 0; }
+  #mmHost button, #mmHost input, #mmHost select { font: inherit; font-size: 15px; }
+  #mmHost button { min-height: 44px; border-radius: 8px; border: 1px solid var(--mm-line); background: var(--mm-panel); color: var(--mm-ink); padding: 0 14px; cursor: pointer; margin: 0; }
+  #mmHost button.mm-go, #mmHost button[aria-pressed="true"] { background: var(--mm-blue); border-color: var(--mm-blue); color: var(--on-accent); font-weight: 600; }
+  #mmHost button:disabled { opacity: .45; cursor: not-allowed; }
+  #mmHost select { height: 44px; border-radius: 8px; border: 1px solid var(--mm-line); background: var(--mm-bg); color: var(--mm-ink); padding: 0 8px; max-width: 100%; }
+  #mmHost h3 { font-size: 1rem; margin: 0 0 6px; line-height: 1.2; }
+  #mmHost .mm-note { font-size: 13px; color: var(--mm-dim); margin: 6px 0 0; }
+  #mmHost .mm-steps { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0 0 14px; padding: 0; font-size: 13px; color: var(--mm-dim); }
+  #mmHost .mm-steps li { padding: 4px 10px; border-radius: 99px; background: var(--mm-panel); border: 1px solid var(--mm-line); }
+  #mmHost .mm-steps li.mm-on { background: var(--mm-blue); border-color: var(--mm-blue); color: var(--on-accent); }
+  #mmHost .mm-view[hidden] { display: none; }
+  #mmHost .mm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+  #mmHost .mm-step { display: flex; align-items: center; border: 1px solid var(--mm-line); border-radius: 8px; overflow: hidden; }
+  #mmHost .mm-step button { border: 0; border-radius: 0; width: 44px; padding: 0; font-size: 20px; }
+  #mmHost .mm-step input { width: 60px; height: 44px; border: 0; border-inline: 1px solid var(--mm-line); text-align: center; background: var(--mm-bg); color: var(--mm-ink); }
+  #mmHost .mm-count strong { font-size: 20px; }
+  #mmHost .mm-warn { color: var(--error); }
+  #mmHost .mm-stage { width: 100%; height: 480px; max-height: 70vh; background: #1c1f24; border-radius: 10px; touch-action: none; display: block; cursor: grab; }
+  #mmHost .mm-file { display: inline-flex; position: relative; }
+  #mmHost .mm-file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #mmHost .mm-file label { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; background: var(--mm-panel); border: 1px solid var(--mm-line); cursor: pointer; font-weight: 600; }
+  #mmHost .mm-file input:focus-visible + label { outline: 3px solid var(--mm-blue); outline-offset: 2px; }
+  #mmHost .mm-small { display: inline-flex; align-items: center; gap: 8px; }
+  #mmHost .mm-small input { width: 64px; height: 44px; border: 1px solid var(--mm-line); border-radius: 8px; text-align: center; background: var(--mm-bg); color: var(--mm-ink); }
+  #mmHost .mm-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+  #mmHost .mm-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--mm-blue); }
+  #mmHost .mm-spacer { flex: 1; }
+  #mmHost details.mm-cols { margin-top: 16px; border: 1px solid var(--mm-line); border-radius: 10px; padding: 0 14px; }
+  #mmHost details.mm-cols summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+  #mmHost .mm-crow { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--mm-line); }
+  #mmHost .mm-crow input[type=color] { width: 52px; height: 40px; border: 1px solid var(--mm-line); border-radius: 6px; padding: 2px; background: var(--mm-bg); }
+  #mmHost .mm-crow input[type=radio] { width: 20px; height: 20px; margin: 0; }
+  #mmHost .mm-dropper { max-width: 100%; border-radius: 8px; cursor: crosshair; display: block; margin: 10px 0; }
+  #mmHost .mm-grid { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #mmHost .mm-grid9 { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 720px; }
+  @media (max-width: 520px) { #mmHost .mm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  #mmHost .mm-opt { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 2px solid var(--mm-line); border-radius: 10px; background: var(--mm-panel); text-align: start; height: auto; }
+  #mmHost .mm-opt:hover, #mmHost .mm-opt.mm-best { border-color: var(--mm-blue); }
+  #mmHost .mm-opt.mm-picked { border-color: var(--mm-blue); box-shadow: 0 0 0 2px var(--mm-blue); }
+  #mmHost .mm-opt canvas { width: 100%; height: auto; image-rendering: pixelated; display: block; border-radius: 4px; background: #000; }
+  #mmHost .mm-opt span { font-size: 13px; line-height: 1.3; }
+  #mmHost .mm-opt b { position: absolute; top: 10px; left: 10px; background: var(--mm-blue); color: var(--on-accent); font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+  #mmHost .mm-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; align-items: start; }
+  #mmHost .mm-pair figure { margin: 0; }
+  #mmHost .mm-pair figcaption { font-size: 13px; color: var(--mm-dim); margin-top: 6px; }
+  #mmHost .mm-pair canvas { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; }
+  #mmHost .mm-paint { position: relative; }
+  #mmHost .mm-paint canvas + canvas { position: absolute; inset: 0; background: none; touch-action: none; cursor: crosshair; pointer-events: none; width: 100%; height: 100%; image-rendering: pixelated; }
+  #mmHost .mm-tune { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 18px; margin: 16px 0; }
+  #mmHost .mm-tune label { display: flex; flex-direction: column; font-size: 13px; gap: 4px; }
+  #mmHost .mm-tune input[type=range] { width: 100%; height: 32px; accent-color: var(--mm-blue); }
+  #mmHost .mm-box { border: 1px solid var(--mm-line); border-radius: 10px; padding: 12px 14px; margin: 14px 0; }
+  #mmHost .mm-seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  #mmHost .mm-tally { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; margin: 0 0 14px; padding: 0; list-style: none; }
+  #mmHost .mm-tally li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--mm-line); border-radius: 99px; }
+  #mmHost .mm-tally i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #0004; }
+  #mmHost .mm-use { border-top: 1px solid var(--mm-line); padding-top: 16px; margin-top: 6px; }
+  #mmHost .mm-use button.mm-go { width: 100%; font-size: 16px; }
+  #mmHost .mm-lines { width: 100%; height: 120px; font: 12px/1.4 ui-monospace, monospace; border: 1px solid var(--mm-line); border-radius: 8px; padding: 8px; background: var(--mm-panel); color: var(--mm-ink); }
 </style>
 <script>
 /**
@@ -3806,6 +3887,10 @@ let appState = {
   // it restores the classic behavior (whole-mosaic rows, free matches
   // skipped by the walkthrough).
   patternBlockOrder: true,
+  patternPhase: null,      // which step is showing (1-3); null = decide on first render
+  targetTab: (() => { try { return localStorage.getItem('cubeFaceSolver.targetTab') === 'pdf' ? 'pdf' : 'photo'; } catch (e) { return 'photo'; } })(),
+  targetDetailsOpen: false,
+  photoUsed: null,         // { width, height } after "Use this mosaic" in the photo tab
   // The physical backing board's size, in cubes. DELIBERATELY separate
   // from patternSectionWidth/Height above: those describe the source
   // PDF's printed section layout (Ruwix A1/B1 labels, and the image
@@ -5241,6 +5326,352 @@ function applyImportCorrections(planState, diffs) {
 }
 // ── END RUWIX PDF READING ─────────────────────────────────────────────────────
 
+// ── PHOTO MOSAIC MAKER (Step 2, "From a photo") ──────────────────────────────
+// Turns a picture into one 9-letter W/Y/R/O/B/G line per cube, in the same
+// order as a Ruwix import (bottom row first, left to right; each line reads the
+// cube's front top-left to bottom-right). Self-contained: everything it draws
+// lives inside `host`, and every id and class starts with "mm-".
+// When the person presses "Use this mosaic", onUse({ width, height, lines }).
+function initMosaicMaker(host, onUse) {
+const STD=[['W','#ffffff','White'],['Y','#ffd500','Yellow'],['R','#b71234','Red'],['O','#ff5800','Orange'],['B','#0046ad','Blue'],['G','#009b48','Green']];
+const $=id=>host.querySelector('#mm-'+id);
+const store={get(k,d){try{const v=localStorage.getItem('cmm.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cmm.'+k,JSON.stringify(v))}catch(e){}}};
+const hex2rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const rgb2hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const lin=c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4};
+const toLab=(r,g,b)=>{const R=lin(r),G=lin(g),B=lin(b);let x=(R*.4124+G*.3576+B*.1805)/.95047,y=R*.2126+G*.7152+B*.0722,z=(R*.0193+G*.1192+B*.9505)/1.08883;const f=t=>t>.008856?Math.cbrt(t):7.787*t+16/116;x=f(x);y=f(y);z=f(z);return[116*y-16,500*(x-y),200*(y-z)]};
+const cl=v=>v<0?0:v>255?255:v;
+
+host.innerHTML=`
+<ol class="mm-steps" id="mm-steps" aria-label="Photo steps"><li>1 · Size and crop</li><li>2 · Pick a style</li><li>3 · Fine-tune</li><li>4 · Use it</li></ol>
+
+<div class="mm-view" id="mm-v1">
+  <div class="mm-bar">
+    <span class="mm-file"><input type="file" id="mm-file" accept="image/*"><label for="mm-file">Choose a picture</label></span>
+    <label class="mm-small" for="mm-kitsIn">Kits you own <input id="mm-kitsIn" type="number" min="1" value="21"></label>
+    <select id="mm-layout" aria-label="Kit layout"></select>
+  </div>
+  <div class="mm-bar">
+    <div class="mm-step" role="group" aria-label="Width in cubes"><button type="button" id="mm-wDown" aria-label="Narrower">−</button><input id="mm-wIn" type="number" min="1" max="200" aria-label="Width in cubes"><button type="button" id="mm-wUp" aria-label="Wider">+</button></div>
+    <span aria-hidden="true">×</span>
+    <div class="mm-step" role="group" aria-label="Height in cubes"><button type="button" id="mm-hDown" aria-label="Shorter">−</button><input id="mm-hIn" type="number" min="1" max="200" aria-label="Height in cubes"><button type="button" id="mm-hUp" aria-label="Taller">+</button></div>
+    <span class="mm-count" id="mm-count" aria-live="polite"></span>
+    <span class="mm-spacer"></span>
+    <button type="button" class="mm-go" id="mm-toStyles">Next →</button>
+  </div>
+  <p class="mm-note" id="mm-kitNote" aria-live="polite" style="margin:-4px 0 10px"></p>
+  <canvas class="mm-stage" id="mm-stage" tabindex="0" aria-label="Your picture with the mosaic frame. Drag to move the frame, scroll or pinch to zoom, drag the corner to resize, arrow keys nudge it."></canvas>
+  <p class="mm-note">Drag the frame to move it. Scroll or pinch to zoom. Drag the bottom-right corner to resize. Dashed lines show each 10 × 10 kit. <span id="mm-sampleNote">Showing a sample picture until you choose your own.</span></p>
+  <div class="mm-bar" style="margin:10px 0 0">
+    <label class="mm-check" for="mm-enh"><input type="checkbox" id="mm-enh" checked> Auto-enhance photo</label>
+    <label class="mm-check" for="mm-sharp"><input type="checkbox" id="mm-sharp"> Sharpen edges</label>
+  </div>
+  <p class="mm-note" style="margin-top:-4px">Auto-enhance stretches a dull or dark photo to use the full range, like a photo app's magic wand. Sharpen makes outlines such as eyes and ears stand out.</p>
+  <details class="mm-cols" id="mm-colsBox">
+    <summary>Your cube colours</summary>
+    <p class="mm-note">Set these to your real cubes so the colour matching is accurate. Choose a photo of your cubes in good daylight, pick a colour below, then tap that colour in the photo. Untick a colour to keep it out of the mosaic.</p>
+    <div id="mm-colRows"></div>
+    <div class="mm-bar" style="margin-top:10px">
+      <span class="mm-file"><input type="file" id="mm-cubePhoto" accept="image/*"><label for="mm-cubePhoto">Photo of your cubes</label></span>
+      <button type="button" id="mm-colReset">Back to standard colours</button>
+    </div>
+    <canvas class="mm-dropper" id="mm-dropper" hidden aria-label="Photo of your cubes. Tap a colour to sample it."></canvas>
+    <p class="mm-note" id="mm-colMsg" aria-live="polite" style="margin-bottom:12px"></p>
+  </details>
+</div>
+
+<div class="mm-view" id="mm-v2" hidden>
+  <div class="mm-bar"><button type="button" id="mm-back2">← Size and crop</button></div>
+  <h3>Pick the closest style</h3>
+  <p class="mm-note" style="margin:0 0 12px">Each row is a colour treatment; each column is a dithering method. Dithering mixes the six colours in dot patterns to fake shades in between. <strong>Suggested</strong> marks the one that looks most like your photo from a few steps back.</p>
+  <div class="mm-grid" id="mm-opts16"></div>
+</div>
+
+<div class="mm-view" id="mm-v3" hidden>
+  <div class="mm-bar"><button type="button" id="mm-back3">← Styles</button></div>
+  <h3>Fine-tune it</h3>
+  <p class="mm-note" style="margin:0 0 12px">Your pick is in the middle. Left to right gets brighter; top to bottom gets more contrast.</p>
+  <div class="mm-grid mm-grid9" id="mm-opts9"></div>
+</div>
+
+<div class="mm-view" id="mm-v4" hidden>
+  <div class="mm-bar"><button type="button" id="mm-back4">← Fine-tune</button><button type="button" id="mm-restart">Start over</button></div>
+  <h3 id="mm-h4" aria-live="polite"></h3>
+  <div class="mm-pair">
+    <figure><div class="mm-paint"><canvas id="mm-origOut"></canvas><canvas id="mm-maskOut" aria-label="Your cropped picture. With a brush on, drag to mark where dithering goes."></canvas></div><figcaption id="mm-origCap">Your picture, cropped.</figcaption></figure>
+    <figure><canvas id="mm-mosOut"></canvas><figcaption>
+      <span class="mm-seg" role="group" aria-label="Viewing distance"><button type="button" data-far="1" aria-pressed="true">Up close</button><button type="button" data-far="3" aria-pressed="false">Across a room</button><button type="button" data-far="6" aria-pressed="false">Far away</button></span>
+    </figcaption></figure>
+  </div>
+  <div class="mm-box">
+    <h3>Where to dither</h3>
+    <div class="mm-bar" style="margin:0">
+      <span class="mm-seg" role="group" aria-label="Brush"><button type="button" id="mm-brushOn" aria-pressed="false">Paint dithering</button><button type="button" id="mm-brushOff" aria-pressed="false">Erase dithering</button></span>
+      <label for="mm-brushSize" style="display:flex;align-items:center;gap:8px;font-size:13px">Brush <input type="range" id="mm-brushSize" min="2" max="30" value="8" style="width:100px"></label>
+      <button type="button" id="mm-maskAll">Everywhere</button><button type="button" id="mm-maskAuto">Shaded areas only</button><button type="button" id="mm-maskNone">Nowhere</button>
+    </div>
+    <p class="mm-note">Tap a brush, then drag on your picture; blue shows where dithering goes. Areas left out get solid colours with no dots, which keeps flat backgrounds clean.</p>
+  </div>
+  <div class="mm-tune">
+    <label for="mm-dither">Dithering<select id="mm-dither"><option value="none">None</option><option value="fs">Smooth (Floyd–Steinberg)</option><option value="atk">Crisp (Atkinson)</option><option value="ord">Pattern (ordered)</option></select></label>
+    <label for="mm-amt">Dither strength <output id="mm-amtV"></output><input type="range" id="mm-amt" min="0" max="100" step="5"></label>
+    <label for="mm-bri">Brightness <output id="mm-briV"></output><input type="range" id="mm-bri" min="-60" max="60" step="2"></label>
+    <label for="mm-con">Contrast <output id="mm-conV"></output><input type="range" id="mm-con" min="-60" max="60" step="2"></label>
+    <label for="mm-sat">Colour strength <output id="mm-satV"></output><input type="range" id="mm-sat" min="-60" max="100" step="5"></label>
+  </div>
+  <div class="mm-bar"><label class="mm-check" for="mm-enh4"><input type="checkbox" id="mm-enh4"> Auto-enhance photo</label><label class="mm-check" for="mm-sharp4"><input type="checkbox" id="mm-sharp4"> Sharpen edges</label></div>
+  <ul class="mm-tally" id="mm-tally" aria-label="Stickers of each colour"></ul>
+  <div class="mm-use">
+    <button type="button" class="mm-go" id="mm-use">Use this mosaic</button>
+    <p class="mm-note">Fills in the target, the width and the 10 × 10 boards, ready to build the plan in Step 3.</p>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:var(--mm-dim)">Colour text (to keep a copy)</summary>
+      <div class="mm-bar" style="margin:8px 0"><button type="button" id="mm-copy">Copy colour text</button><span class="mm-note" id="mm-copied" aria-live="polite" style="margin:0"></span></div>
+      <textarea class="mm-lines" id="mm-lines" readonly aria-label="Settings line, then one 9-letter line per cube, bottom row first, left to right"></textarea>
+    </details>
+  </div>
+</div>`;
+
+// Your cube colours: what the picture is matched against and drawn with.
+let cols=store.get('cols',null);if(!Array.isArray(cols)||cols.length!==6)cols=STD.map(c=>({hex:c[1],on:true}));
+let PRGB,PLAB,ON;
+function usePalette(){PRGB=cols.map(c=>hex2rgb(c.hex));PLAB=PRGB.map(c=>toLab(...c));ON=cols.map((c,i)=>c.on?i:-1).filter(i=>i>=0);store.set('cols',cols)}
+const nearest=(r,g,b)=>{const L=toLab(r,g,b);let bi=ON[0],bd=1e9;for(const i of ON){const p=PLAB[i],d=(L[0]-p[0])**2+(L[1]-p[1])**2+(L[2]-p[2])**2;if(d<bd){bd=d;bi=i}}return bi};
+const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const DITHERS=[['none','No dithering'],['fs','Smooth dither'],['atk','Crisp dither'],['ord','Pattern dither']];
+const TONES=[['True colour',0,0,0],['Brighter',20,0,0],['Darker',-20,0,0],['Bolder colour',0,20,40]];
+
+let img=null,W=store.get('w',40),H=store.get('h',50),box=null,raw=null,src=null,chosen=null,set={},mask=null,brush=0,far=1,lastQ=null,target=null,lastLines=[];
+$('wIn').value=W;$('hIn').value=H;$('kitsIn').value=store.get('kits',21);
+
+function sample(){const c=document.createElement('canvas');c.width=800;c.height=1000;const g=c.getContext('2d');const sky=g.createLinearGradient(0,0,0,1000);sky.addColorStop(0,'#1d3f8f');sky.addColorStop(.55,'#f28c38');sky.addColorStop(.7,'#ffd27a');g.fillStyle=sky;g.fillRect(0,0,800,1000);g.fillStyle='#fff3c4';g.beginPath();g.arc(400,560,120,0,7);g.fill();g.fillStyle='#0f5c3a';g.beginPath();g.moveTo(0,700);g.quadraticCurveTo(250,560,520,690);g.quadraticCurveTo(700,760,800,650);g.lineTo(800,1000);g.lineTo(0,1000);g.fill();g.fillStyle='#08321f';g.beginPath();g.moveTo(0,820);g.quadraticCurveTo(400,700,800,840);g.lineTo(800,1000);g.lineTo(0,1000);g.fill();return c}
+
+// ── Kit layouts and size ──
+function layouts(){const own=Math.max(1,+$('kitsIn').value||1),out=[];for(let a=1;a<=8;a++)for(let b=1;b<=8;b++)if(a*b<=own)out.push([a,b]);
+  out.sort((x,y)=>y[0]*y[1]-x[0]*x[1]||Math.abs(x[0]-x[1])-Math.abs(y[0]-y[1]));
+  $('layout').innerHTML='<option value="">Kit layout…</option>'+out.slice(0,24).map(([a,b])=>`<option value="${a}x${b}">${a} wide × ${b} tall · ${a*b} kits · ${a*10} × ${b*10} cubes</option>`).join('')}
+$('layout').onchange=()=>{const v=$('layout').value;if(v){const[a,b]=v.split('x').map(Number);setSize(a*10,b*10)}};
+
+function setImage(el){img=el;fitBox();drawStage()}
+function fitBox(keep){const a=W/H,iw=img.width,ih=img.height;let w,h;
+  if(keep&&box){h=box.h;w=h*a;if(w>iw){w=iw;h=w/a}if(h>ih){h=ih;w=h*a}const cx=box.x+box.w/2,cy=box.y+box.h/2;box={x:cx-w/2,y:cy-h/2,w,h}}
+  else{if(iw/ih>a){h=ih;w=h*a}else{w=iw;h=w/a}box={x:(iw-w)/2,y:(ih-h)/2,w,h}}clamp()}
+function clamp(){box.w=Math.min(box.w,img.width);box.h=box.w*H/W;if(box.h>img.height){box.h=img.height;box.w=box.h*W/H}box.x=Math.max(0,Math.min(box.x,img.width-box.w));box.y=Math.max(0,Math.min(box.y,img.height-box.h))}
+
+const stage=$('stage'),sg=stage.getContext('2d');let view={s:1,ox:0,oy:0};
+function drawStage(){updateCount();const r=stage.getBoundingClientRect();if(!r.width||!img)return;const d=devicePixelRatio||1;stage.width=r.width*d;stage.height=r.height*d;sg.setTransform(d,0,0,d,0,0);
+  const s=Math.min(r.width/img.width,r.height/img.height);view={s,ox:(r.width-img.width*s)/2,oy:(r.height-img.height*s)/2};
+  sg.fillStyle='#1c1f24';sg.fillRect(0,0,r.width,r.height);sg.drawImage(img,view.ox,view.oy,img.width*s,img.height*s);
+  const x=view.ox+box.x*s,y=view.oy+box.y*s,w=box.w*s,h=box.h*s;
+  sg.fillStyle='rgba(10,12,16,.62)';sg.fillRect(view.ox,view.oy,img.width*s,y-view.oy);sg.fillRect(view.ox,y+h,img.width*s,view.oy+img.height*s-y-h);sg.fillRect(view.ox,y,x-view.ox,h);sg.fillRect(x+w,y,view.ox+img.width*s-x-w,h);
+  sg.strokeStyle='rgba(255,255,255,.75)';sg.lineWidth=1;sg.setLineDash([5,4]);sg.beginPath();
+  for(let c=10;c<W;c+=10){const X=x+w*c/W;sg.moveTo(X,y);sg.lineTo(X,y+h)}
+  for(let c=10;c<H;c+=10){const Y=y+h-h*c/H;sg.moveTo(x,Y);sg.lineTo(x+w,Y)}sg.stroke();sg.setLineDash([]);
+  sg.strokeStyle='#5b8ff0';sg.lineWidth=2;sg.strokeRect(x,y,w,h);sg.fillStyle='#5b8ff0';sg.fillRect(x+w-9,y+h-9,12,12)}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(img)drawStage()}).observe(stage);
+host.addEventListener('mm-shown',()=>{if(img)drawStage()});
+
+function updateCount(){const n=W*H,own=+$('kitsIn').value||0,whole=W%10===0&&H%10===0,kits=Math.ceil(W/10)*Math.ceil(H/10);
+  $('count').innerHTML=`= <strong>${n.toLocaleString()}</strong> cubes`;
+  const k=$('kitNote');
+  k.textContent=whole?`Uses ${kits} kits, ${W/10} wide × ${H/10} tall.`:`Needs ${kits} kits (${Math.ceil(W/10)} wide × ${Math.ceil(H/10)} tall), with the last row or column of kits only partly filled. Sizes in tens of cubes fill whole kits.`;
+  k.className='mm-note'+(kits>own?' mm-warn':'');if(kits>own)k.textContent+=` That's more than the ${own} you own.`;
+  const v=`${W/10}x${H/10}`;$('layout').value=whole&&$('layout').querySelector(`option[value="${v}"]`)?v:''}
+
+function setSize(w,h){W=Math.max(1,Math.min(200,w|0||1));H=Math.max(1,Math.min(200,h|0||1));$('wIn').value=W;$('hIn').value=H;store.set('w',W);store.set('h',H);fitBox(true);drawStage()}
+$('wDown').onclick=()=>setSize(W-1,H);$('wUp').onclick=()=>setSize(W+1,H);$('hDown').onclick=()=>setSize(W,H-1);$('hUp').onclick=()=>setSize(W,H+1);
+$('wIn').onchange=()=>setSize(+$('wIn').value,H);$('hIn').onchange=()=>setSize(W,+$('hIn').value);
+$('kitsIn').oninput=()=>{store.set('kits',+$('kitsIn').value);layouts();updateCount()};
+
+// ── Moving, zooming and resizing the frame ──
+let drag=null;const pts=new Map();
+const toImg=e=>{const r=stage.getBoundingClientRect();return[(e.clientX-r.left-view.ox)/view.s,(e.clientY-r.top-view.oy)/view.s]};
+const dist=()=>{const[a,b]=[...pts.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])};
+stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,toImg(e));const[px,py]=toImg(e);const corner=Math.abs(px-(box.x+box.w))<16/view.s&&Math.abs(py-(box.y+box.h))<16/view.s;drag={mode:corner?'size':'move',px,py,b:{...box}};if(pts.size===2)drag={mode:'pinch',d:dist(),b:{...box}}};
+stage.onpointermove=e=>{if(!drag||!pts.has(e.pointerId))return;pts.set(e.pointerId,toImg(e));const[px,py]=toImg(e);
+  if(drag.mode==='move'){box.x=drag.b.x+px-drag.px;box.y=drag.b.y+py-drag.py}
+  else if(drag.mode==='size'){const w=Math.max(W*2,drag.b.w+Math.max(px-drag.px,(py-drag.py)*W/H));box.w=w;box.h=w*H/W}
+  else if(pts.size===2){zoomTo(drag.b,drag.d/dist())}
+  clamp();drawStage()};
+stage.onpointerup=stage.onpointercancel=e=>{pts.delete(e.pointerId);if(!pts.size)drag=null};
+function zoomTo(b,f){const w=Math.max(W*2,b.w*f),cx=b.x+b.w/2,cy=b.y+b.h/2;box={x:cx-w/2,y:cy-w*H/W/2,w,h:w*H/W}}
+stage.addEventListener('wheel',e=>{e.preventDefault();zoomTo({...box},e.deltaY>0?1.08:1/1.08);clamp();drawStage()},{passive:false});
+stage.onkeydown=e=>{const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(m){e.preventDefault();box.x+=m[0]*box.w/W;box.y+=m[1]*box.h/H}else if(e.key==='+'||e.key==='-'){zoomTo({...box},e.key==='+'?1/1.08:1.08)}else return;clamp();drawStage()};
+
+const loadPic=(f,ok,bad)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=bad;im.src=URL.createObjectURL(f)};
+$('file').onchange=()=>{const f=$('file').files[0];if(f)loadPic(f,im=>{$('sampleNote').textContent='';setImage(im)},()=>{$('sampleNote').textContent="That file couldn't be opened as a picture."})};
+stage.ondragover=e=>e.preventDefault();stage.ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)loadPic(f,im=>{$('sampleNote').textContent='';setImage(im)},()=>{})};
+
+// ── Your cube colours ──
+let pickFor=0;
+function colRows(){$('colRows').innerHTML=STD.map((c,i)=>`<div class="mm-crow"><input type="radio" name="mm-pick" id="mm-pk${i}" ${i===pickFor?'checked':''} aria-label="Sample ${c[2]} from the photo"><input type="color" id="mm-cc${i}" value="${cols[i].hex}" aria-label="${c[2]} colour"><label for="mm-pk${i}">${c[2]}</label><label class="mm-check" for="mm-on${i}"><input type="checkbox" id="mm-on${i}" ${cols[i].on?'checked':''}> Use</label></div>`).join('');
+  STD.forEach((c,i)=>{$('pk'+i).onchange=()=>{pickFor=i;$('colMsg').textContent=`Tap the ${c[2].toLowerCase()} in your photo.`};$('cc'+i).oninput=()=>{cols[i].hex=$('cc'+i).value;usePalette()};
+    $('on'+i).onchange=()=>{if(!$('on'+i).checked&&cols.filter(x=>x.on).length<=2){$('on'+i).checked=true;$('colMsg').textContent='Keep at least two colours.';return}cols[i].on=$('on'+i).checked;usePalette();$('colMsg').textContent=''}})}
+$('colReset').onclick=()=>{cols=STD.map((c,i)=>({hex:c[1],on:cols[i].on}));usePalette();colRows();$('colMsg').textContent='Back to standard colours.'};
+$('cubePhoto').onchange=()=>{const f=$('cubePhoto').files[0];if(!f)return;loadPic(f,im=>{const c=$('dropper'),s=Math.min(1,900/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.hidden=false;$('colMsg').textContent=`Tap the ${STD[pickFor][2].toLowerCase()} on a cube.`},()=>{$('colMsg').textContent="That photo couldn't be opened."})};
+$('dropper').onclick=e=>{const c=$('dropper'),r=c.getBoundingClientRect(),x=Math.round((e.clientX-r.left)*c.width/r.width),y=Math.round((e.clientY-r.top)*c.height/r.height),R=4;
+  const d=c.getContext('2d').getImageData(Math.max(0,x-R),Math.max(0,y-R),R*2+1,R*2+1).data;let t=[0,0,0],n=0;for(let i=0;i<d.length;i+=4){t[0]+=d[i];t[1]+=d[i+1];t[2]+=d[i+2];n++}
+  cols[pickFor].hex=rgb2hex(t.map(v=>v/n));usePalette();const done=STD[pickFor][2];pickFor=(pickFor+1)%6;colRows();$('colMsg').textContent=`${done} set. Now tap the ${STD[pickFor][2].toLowerCase()}.`};
+
+// ── The picture at one pixel per sticker: each the exact average of the area it covers ──
+function crop(){const tw=W*3,th=H*3,k=Math.max(1,Math.min(Math.round(box.w/tw),Math.round(box.h/th),12)),sw=tw*k,sh=th*k;
+  const c=document.createElement('canvas');c.width=sw;c.height=sh;const cg=c.getContext('2d');cg.imageSmoothingQuality='high';cg.drawImage(img,box.x,box.y,box.w,box.h,0,0,sw,sh);
+  const s=cg.getImageData(0,0,sw,sh).data,d=new Uint8ClampedArray(tw*th*4);
+  for(let y=0;y<th;y++)for(let x=0;x<tw;x++){let r=0,g=0,b=0;for(let j=0;j<k;j++)for(let i=0;i<k;i++){const p=((y*k+j)*sw+x*k+i)*4;r+=s[p];g+=s[p+1];b+=s[p+2]}const q=(y*tw+x)*4,n=k*k;d[q]=r/n;d[q+1]=g/n;d[q+2]=b/n;d[q+3]=255}
+  return d}
+// Photo prep. Auto-enhance stretches the darkest 1% to black and the brightest 1% to white. Sharpen boosts edges.
+function prep(){const n=W*H*9,d=Float32Array.from(raw);let lo=0,hi=255;
+  if($('enh').checked){const hist=new Uint32Array(256);for(let i=0;i<n;i++)hist[Math.round(.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2])]++;let a=0;for(lo=0;lo<255&&(a+=hist[lo])<n*.01;lo++);a=0;for(hi=255;hi>0&&(a+=hist[hi])<n*.01;hi--);if(hi-lo<40){lo=0;hi=255}}
+  const f=255/(hi-lo);for(let i=0;i<n*4;i++)if(i%4<3)d[i]=(d[i]-lo)*f;
+  if($('sharp').checked){const w=W*3,h=H*3,o=Float32Array.from(d);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++)for(let c=0;c<3;c++){const i=(y*w+x)*4+c;let b=0;for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)b+=o[((y+j)*w+x+k)*4+c];d[i]=o[i]+.8*(o[i]-b/9)}}
+  src=d;target=blurLab(i=>[cl(src[i*4]),cl(src[i*4+1]),cl(src[i*4+2])])}
+const prepOpts=()=>{if(!raw)return;prep();if(!$('v2').hidden)styles();else if(!$('v3').hidden)nine();else if(!$('v4').hidden)redo()};
+for(const[a,b]of[['enh','enh4'],['sharp','sharp4']]){$(a).onchange=()=>{$(b).checked=$(a).checked};$(b).onchange=()=>{$(a).checked=$(b).checked;prepOpts()}}
+
+// ── Picking one of your colours for every sticker ──
+function convert(p){const w=W*3,h=H*3,n=w*h,buf=new Float32Array(n*3),out=new Uint8Array(n),m=mask;
+  const cf=(259*(p.c*2.55+255))/(255*(259-p.c*2.55)),sf=1+p.s/100,amt=p.a/100;
+  for(let i=0;i<n;i++){let r=src[i*4],g=src[i*4+1],b=src[i*4+2];const l=.299*r+.587*g+.114*b;r=l+(r-l)*sf;g=l+(g-l)*sf;b=l+(b-l)*sf;
+    buf[i*3]=cf*(r-128)+128+p.b*2.55;buf[i*3+1]=cf*(g-128)+128+p.b*2.55;buf[i*3+2]=cf*(b-128)+128+p.b*2.55}
+  const K=p.d==='fs'?[[1,0,7/16],[-1,1,3/16],[0,1,5/16],[1,1,1/16]]:p.d==='atk'?[[1,0,1/8],[2,0,1/8],[-1,1,1/8],[0,1,1/8],[1,1,1/8],[0,2,1/8]]:null;
+  for(let y=0;y<h;y++){const rev=K&&y%2,xs=rev?-1:1;for(let k=0;k<w;k++){const x=rev?w-1-k:k,i=y*w+x,on=!m||m[i];let r=buf[i*3],g=buf[i*3+1],b=buf[i*3+2];
+    if(p.d==='ord'&&on){const t=(BAYER[(y%4)*4+x%4]/16-.47)*96*amt;r+=t;g+=t;b+=t}
+    const q=nearest(cl(r),cl(g),cl(b));out[i]=q;
+    if(K&&amt&&on){const c=PRGB[q],er=(r-c[0])*amt,eg=(g-c[1])*amt,eb=(b-c[2])*amt;for(const[dx,dy,f]of K){const X=x+dx*xs,Y=y+dy;if(X<0||X>=w||Y>=h)continue;const j=Y*w+X;if(m&&!m[j])continue;buf[j*3]+=er*f;buf[j*3+1]+=eg*f;buf[j*3+2]+=eb*f}}}}
+  return out}
+
+// How alike two pictures look from a few steps back: blur both, then compare perceived colour.
+function blurLab(get){const w=W*3,h=H*3,L=new Float32Array(w*h*3);for(let i=0;i<w*h;i++){const c=get(i),v=toLab(c[0],c[1],c[2]);L[i*3]=v[0];L[i*3+1]=v[1];L[i*3+2]=v[2]}
+  const R=3,o=new Float32Array(L.length);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s0=0,s1=0,s2=0,n=0;for(let j=Math.max(0,y-R);j<=Math.min(h-1,y+R);j++)for(let i=Math.max(0,x-R);i<=Math.min(w-1,x+R);i++){const p=(j*w+i)*3;s0+=L[p];s1+=L[p+1];s2+=L[p+2];n++}const p=(y*w+x)*3;o[p]=s0/n;o[p+1]=s1/n;o[p+2]=s2/n}return o}
+const score=q=>{const b=blurLab(i=>PRGB[q[i]]);let e=0;for(let i=0;i<b.length;i+=3)e+=Math.hypot(b[i]-target[i],b[i+1]-target[i+1],b[i+2]-target[i+2]);return e};
+
+function paint(cv,q,big){const w=W*3,h=H*3,t=document.createElement('canvas');t.width=w;t.height=h;const tg=t.getContext('2d'),im=tg.createImageData(w,h);for(let i=0;i<q.length;i++){const c=PRGB[q[i]];im.data[i*4]=c[0];im.data[i*4+1]=c[1];im.data[i*4+2]=c[2];im.data[i*4+3]=255}tg.putImageData(im,0,0);
+  if(!big){cv.width=w;cv.height=h;cv.getContext('2d').drawImage(t,0,0);return}
+  const s=Math.max(3,Math.min(8,Math.floor(1100/w))),g=(cv.width=w*s,cv.height=h*s,cv.getContext('2d'));
+  // From a distance the stickers blend together, so shrink the picture and blow it back up.
+  if(far>1){const sm=document.createElement('canvas');sm.width=Math.max(1,Math.round(w*2/far));sm.height=Math.max(1,Math.round(h*2/far));const sx=sm.getContext('2d');sx.imageSmoothingQuality='high';sx.drawImage(t,0,0,sm.width,sm.height);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(sm,0,0,cv.width,cv.height);return}
+  g.imageSmoothingEnabled=false;g.drawImage(t,0,0,cv.width,cv.height);
+  g.strokeStyle='rgba(0,0,0,.45)';g.lineWidth=1;g.beginPath();for(let c=0;c<=W;c++){g.moveTo(c*3*s,0);g.lineTo(c*3*s,cv.height)}for(let r=0;r<=H;r++){g.moveTo(0,r*3*s);g.lineTo(cv.width,r*3*s)}g.stroke();
+  g.strokeStyle='#5b8ff0';g.lineWidth=Math.max(2,s/1.5);g.beginPath();for(let c=10;c<W;c+=10){g.moveTo(c*3*s,0);g.lineTo(c*3*s,cv.height)}for(let r=10;r<H;r+=10){const Y=cv.height-r*3*s;g.moveTo(0,Y);g.lineTo(cv.width,Y)}g.stroke()}
+
+function show(n){['v1','v2','v3','v4'].forEach((v,i)=>$(v).hidden=i!==n-1);[...$('steps').children].forEach((li,i)=>li.classList.toggle('mm-on',i===n-1));
+  const top=host.getBoundingClientRect().top;if(top<0&&host.scrollIntoView)host.scrollIntoView({block:'start'});if(n===1&&img)drawStage()}
+function grid(el,list,onPick,mid){const qs=list.map(convert),sc=qs.map(score),best=sc.indexOf(Math.min(...sc));
+  el.innerHTML=list.map((p,i)=>`<button type="button" class="mm-opt${i===best?' mm-best':''}${i===mid?' mm-picked':''}">${i===best?'<b>Suggested</b>':''}<canvas></canvas><span>${p.name}</span></button>`).join('');
+  [...el.children].forEach((b,i)=>{paint(b.querySelector('canvas'),qs[i]);b.onclick=()=>onPick(list[i])})}
+
+function styles(){const list=[];for(const t of TONES)for(const d of DITHERS)list.push({tone:t[0],d:d[0],b:t[1],c:t[2],s:t[3],a:100,name:`${t[0]} · ${d[1]}`});grid($('opts16'),list,p=>{chosen=p;show(3);nine()})}
+$('toStyles').onclick=()=>{raw=crop();mask=new Uint8Array(W*H*9).fill(1);prep();show(2);styles()};
+function nine(){const list=[];for(const dc of[-15,0,15])for(const db of[-12,0,12])list.push({...chosen,b:chosen.b+db,c:chosen.c+dc,name:`${db<0?'Darker':db>0?'Brighter':'Same brightness'}, ${dc<0?'less contrast':dc>0?'more contrast':'same contrast'}`});grid($('opts9'),list,p=>{set={...p};final()},4)}
+function final(){show(4);$('dither').value=set.d;$('amt').value=set.a;$('bri').value=set.b;$('con').value=set.c;$('sat').value=set.s;$('enh4').checked=$('enh').checked;$('sharp4').checked=$('sharp').checked;
+  const o=$('origOut');o.width=W*3*4;o.height=H*3*4;o.getContext('2d').drawImage(img,box.x,box.y,box.w,box.h,0,0,o.width,o.height);drawMask();redo()}
+function redo(){set={...set,d:$('dither').value,a:+$('amt').value,b:+$('bri').value,c:+$('con').value,s:+$('sat').value};
+  for(const k of['amt','bri','con','sat'])$(k+'V').textContent=$(k).value;$('amt').disabled=set.d==='none';
+  const q=lastQ=convert(set);paint($('mosOut'),q,true);
+  const n=[0,0,0,0,0,0];q.forEach(v=>n[v]++);$('tally').innerHTML=STD.map((p,i)=>`<li><i style="background:${cols[i].hex}"></i>${p[2]} ${n[i].toLocaleString()}</li>`).join('');
+  const w=W*3,lines=[];for(let r=H-1;r>=0;r--)for(let c=0;c<W;c++){let s='';for(let y=0;y<3;y++)for(let x=0;x<3;x++)s+=STD[q[(r*3+y)*w+c*3+x]][0];lines.push(s)}
+  lastLines=lines;$('lines').value=[`#cube-mosaic width=${W} height=${H} board=10x10`,...lines].join('\n');$('h4').textContent=`${W} × ${H} = ${(W*H).toLocaleString()} cubes`;$('copied').textContent=''}
+for(const k of['dither','amt','bri','con','sat'])$(k).oninput=redo;
+host.querySelectorAll('[data-far]').forEach(b=>b.onclick=()=>{far=+b.dataset.far;host.querySelectorAll('[data-far]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));paint($('mosOut'),lastQ,true)});
+
+// ── Where to dither: a brush over the picture ──
+function drawMask(){const c=$('maskOut'),w=W*3,h=H*3;c.width=w;c.height=h;const g=c.getContext('2d'),im=g.createImageData(w,h);if(brush)for(let i=0;i<w*h;i++)if(mask[i]){im.data[i*4]=60;im.data[i*4+1]=130;im.data[i*4+2]=255;im.data[i*4+3]=110}g.putImageData(im,0,0)}
+function setBrush(v){brush=brush===v?0:v;$('brushOn').setAttribute('aria-pressed',String(brush===1));$('brushOff').setAttribute('aria-pressed',String(brush===-1));$('maskOut').style.pointerEvents=brush?'auto':'none';$('origCap').textContent=brush?'Drag on your picture. Blue shows where dithering goes.':'Your picture, cropped.';drawMask()}
+$('brushOn').onclick=()=>setBrush(1);$('brushOff').onclick=()=>setBrush(-1);
+let painting=false,raf=0;
+function dab(e){const c=$('maskOut'),r=c.getBoundingClientRect(),w=W*3,h=H*3,x=(e.clientX-r.left)*w/r.width,y=(e.clientY-r.top)*h/r.height,R=+$('brushSize').value;
+  for(let j=Math.max(0,Math.floor(y-R));j<=Math.min(h-1,y+R);j++)for(let i=Math.max(0,Math.floor(x-R));i<=Math.min(w-1,x+R);i++)if((i-x)**2+(j-y)**2<=R*R)mask[j*w+i]=brush>0?1:0;
+  drawMask();if(!raf)raf=requestAnimationFrame(()=>{raf=0;redo()})}
+$('maskOut').onpointerdown=e=>{if(!brush)return;painting=true;$('maskOut').setPointerCapture(e.pointerId);dab(e)};
+$('maskOut').onpointermove=e=>{if(painting)dab(e)};$('maskOut').onpointerup=$('maskOut').onpointercancel=()=>{painting=false};
+const showMask=()=>{if(!brush)setBrush(1);else drawMask();redo()};
+$('maskAll').onclick=()=>{mask.fill(1);showMask()};$('maskNone').onclick=()=>{mask.fill(0);showMask()};
+// Shaded areas: where the picture changes within a small neighbourhood, not flat backgrounds.
+$('maskAuto').onclick=()=>{const w=W*3,h=H*3,L=new Float32Array(w*h);for(let i=0;i<w*h;i++)L[i]=toLab(cl(src[i*4]),cl(src[i*4+1]),cl(src[i*4+2]))[0];
+  const R=3;for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,s2=0,n=0;for(let j=Math.max(0,y-R);j<=Math.min(h-1,y+R);j++)for(let i=Math.max(0,x-R);i<=Math.min(w-1,x+R);i++){const v=L[j*w+i];s+=v;s2+=v*v;n++}mask[y*w+x]=Math.sqrt(Math.max(0,s2/n-(s/n)**2))>4?1:0}
+  showMask()};
+
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('lines').value);$('copied').textContent=`Copied ${W*H} cubes.`}catch(e){$('lines').select();$('copied').textContent='Selected. Press Ctrl+C (or Cmd+C) to copy.'}};
+$('use').onclick=()=>onUse({width:W,height:H,lines:lastLines.slice()});
+$('back2').onclick=()=>show(1);$('back3').onclick=()=>{show(2);styles()};$('back4').onclick=()=>{show(3);nine()};$('restart').onclick=()=>show(1);
+usePalette();colRows();layouts();setImage(sample());show(1);
+}
+
+// ── STEP-BY-STEP LAYOUT ───────────────────────────────────────────────────────
+// Only one step shows at a time. Every step stays in the page (just hidden),
+// so all the existing wiring keeps working whichever step is showing.
+const PHASES = [[1, 'Starting cubes'], [2, 'Target mosaic'], [3, 'Build']];
+function phaseNavHtml() {
+  return `<nav class="phase-nav" aria-label="Steps">${PHASES.map(([n, label]) =>
+    `<button type="button" class="phase-chip" data-go="${n}" ${appState.patternPhase === n ? 'aria-current="step"' : ''}><span class="phase-num">${n}</span>${label}</button>`).join('')}</nav>`;
+}
+function setPhase(n) {
+  appState.patternPhase = n;
+  document.getElementById('app').classList.toggle('wide', n === 2);
+  document.querySelectorAll('section.phase').forEach(sec => { sec.hidden = Number(sec.dataset.phase) !== n; });
+  document.querySelectorAll('.phase-chip').forEach(b => { if (Number(b.dataset.go) === n) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  if (n === 2) mountMaker();
+  const head = document.getElementById(`phaseHead${n}`);
+  const nav = document.querySelector('.phase-nav');
+  if (nav && nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ block: 'start' });
+  if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
+}
+function wirePhaseNav() {
+  document.querySelectorAll('#modeBody [data-go]').forEach(b => { b.onclick = () => setPhase(Number(b.dataset.go)); });
+}
+
+function targetDetailsSummaryText() {
+  const { targets } = parseMosaicTargets(appState.patternTargetInput || '');
+  if (!targets.length) return 'Mosaic details &amp; settings';
+  const w = appState.patternMosaicWidth;
+  const parts = [`${targets.length.toLocaleString()} cube${targets.length === 1 ? '' : 's'}`];
+  if (w) parts.push(`${w} wide`);
+  parts.push(`${appState.patternBoardWidth} &times; ${appState.patternBoardHeight} boards`);
+  return `Mosaic details: ${parts.join(' &middot; ')}`;
+}
+function updateTargetDetailsSummary() {
+  const el = document.getElementById('targetDetailsSummary');
+  if (el) el.innerHTML = targetDetailsSummaryText();
+}
+
+function photoUsedNoteHtml() {
+  const u = appState.photoUsed;
+  if (!u) return '';
+  return `<div class="result-box" style="margin:12px 0 0;"><div class="status" style="margin:0;">&#10003; Your photo mosaic is loaded: ${(u.width * u.height).toLocaleString()} cubes, ${u.width} &times; ${u.height}.</div>
+    <div style="font-size:0.82rem; margin-top:4px;">Check the preview below, then press <strong>Next: Build the plan</strong>.</div></div>`;
+}
+
+// "Use this mosaic" in the photo tab: the same as pasting the targets,
+// plus the width and 10 x 10 boards the maker was set to.
+function useMakerMosaic({ width, height, lines }) {
+  appState.patternTargetInput = lines.join('\n') + '\n';
+  appState.patternMosaicWidth = width;
+  appState.patternExpectedCount = width * height;
+  appState.patternBlockOrder = true;
+  appState.patternBoardWidth = 10;
+  appState.patternBoardHeight = 10;
+  appState.patternSectionWidth = 10;
+  appState.patternSectionHeight = 10;
+  appState.patternSectionFirstHeight = 10;
+  appState.patternPlanState = null;
+  appState.patternCountMismatchAcked = false;
+  appState.patternDuplicateTargetAcked = false;
+  appState.photoUsed = { width, height };
+  render();
+  const note = document.getElementById('photoUsedNote');
+  if (note && note.scrollIntoView) note.scrollIntoView({ block: 'center' });
+}
+
+// The photo maker lives in one element that's made once and moved into
+// Step 2 after every redraw of the page, so a half-finished photo isn't lost.
+let makerHost = null;
+function mountMaker() {
+  const slot = document.getElementById('makerSlot');
+  if (!slot || appState.targetTab !== 'photo' || appState.patternPhase !== 2) return;
+  if (!makerHost) { makerHost = document.createElement('div'); makerHost.id = 'mmHost'; slot.appendChild(makerHost); initMosaicMaker(makerHost, useMakerMosaic); }
+  if (makerHost.parentElement !== slot) slot.appendChild(makerHost);
+  makerHost.dispatchEvent(new Event('mm-shown'));
+}
+
 function renderPatternMode() {
   const el = document.getElementById('modeBody');
   const savedExports = loadSavedExports();
@@ -5260,17 +5691,37 @@ function renderPatternMode() {
     }
   }
 
+  if (appState.patternPhase == null) {
+    // Mid-build (a plan is open, or one was left unfinished): go straight to Step 3.
+    const unfinished = loadPlanRunProgress();
+    appState.patternPhase = (appState.patternPlanState || (unfinished && unfinished.status === 'running')) ? 3 : 1;
+  }
+  const ph = appState.patternPhase;
+  document.getElementById('app').classList.toggle('wide', ph === 2);
   el.innerHTML = `
-    <h2 class="section-heading"><span class="step-badge">STEP 1</span>Starting state</h2>
+    ${phaseNavHtml()}
+    <section class="phase" data-phase="1" ${ph === 1 ? '' : 'hidden'} aria-labelledby="phaseHead1">
+    <h2 class="section-heading" id="phaseHead1"><span class="step-badge">STEP 1</span>Starting cubes</h2>
     <div class="panel">
       <p class="panel-desc"><strong>Where are your starting cubes coming from?</strong> Any cubes not covered here count as solved.</p>
       <div class="source-cards" id="sourceRowsContainer"></div>
       <button class="secondary-btn" id="addSourceRowBtn" style="margin-bottom:0;">+ Add another source</button>
       <p class="panel-desc" style="margin:6px 0 0; font-size:0.78rem;">Only for mixing cubes from more than one place. With a single saved mosaic of the same size, the app can tell you which board and spot to grab each cube from; adding a second source turns that off.</p>
     </div>
+    <div class="phase-foot"><span></span><button type="button" class="primary phase-next" data-go="2">Next: Target mosaic &rarr;</button></div>
+    </section>
 
-    <h2 class="section-heading"><span class="step-badge">STEP 2</span>Import target mosaic from Ruwix PDF</h2>
+    <section class="phase" data-phase="2" ${ph === 2 ? '' : 'hidden'} aria-labelledby="phaseHead2">
+    <h2 class="section-heading" id="phaseHead2"><span class="step-badge">STEP 2</span>Target mosaic</h2>
     <div class="panel">
+      <div class="source-tabs target-tabs" role="tablist" aria-label="Where the target mosaic comes from">
+        ${[['photo', 'From a photo'], ['pdf', 'Ruwix PDF']].map(([key, label]) => `<button type="button" role="tab" class="source-tab" id="targetTab_${key}" data-tab="${key}" aria-selected="${appState.targetTab === key}" aria-controls="targetPane_${key}" tabindex="${appState.targetTab === key ? 0 : -1}">${label}</button>`).join('')}
+      </div>
+      <div id="photoUsedNote" aria-live="polite">${photoUsedNoteHtml()}</div>
+      <div role="tabpanel" id="targetPane_photo" aria-labelledby="targetTab_photo" ${appState.targetTab === 'photo' ? '' : 'hidden'}>
+        <div id="makerSlot"></div>
+      </div>
+      <div role="tabpanel" id="targetPane_pdf" aria-labelledby="targetTab_pdf" ${appState.targetTab === 'pdf' ? '' : 'hidden'} style="margin-top:12px;">
       <p class="panel-desc" style="margin-bottom:12px;">Generate your mosaic plan at <a href="https://ruwix.com/rubiks-cube-mosaic-generator/" target="_blank" rel="noopener">ruwix.com/rubiks-cube-mosaic-generator</a>, download the PDF, then import it here &mdash; the tool reads every cube's colors automatically.</p>
 
       <div id="pdfDropZone" style="border:2px dashed var(--border); border-radius:8px; padding:24px 16px; text-align:center; cursor:pointer; transition:border-color 0.15s, background 0.15s; margin-bottom:12px;">
@@ -5299,10 +5750,17 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
           <button class="secondary-btn" id="copyConversionPromptBtn" style="margin:8px 0 0;">Copy prompt</button>
         </div>
       </details>
+      </div>
     </div>
 
-    <h2 class="section-heading">Target mosaic</h2>
+
     <div class="panel">
+      <div id="mosaicPreviewArea"></div>
+      <div id="duplicateTargetWarningArea" aria-live="polite"></div>
+      <div id="targetCountCheckArea" aria-live="polite"></div>
+      <details class="accordion target-details" id="targetDetails" ${appState.targetDetailsOpen ? 'open' : ''}>
+        <summary id="targetDetailsSummary">${targetDetailsSummaryText()}</summary>
+        <div class="accordion-body">
       <p class="panel-desc"><strong>This fills in automatically when you import a Ruwix PDF in Step 2.</strong> To enter it by hand instead, paste this mosaic's target patterns: one 9-letter W/Y/R/O/B/G line per cube, in mosaic order, starting at the bottom-left &mdash; left-to-right along each row, bottom row first. Example line: <code>WYROBGWYR</code>.</p>
       ${(() => {
         // Only saved exports that captured a thumbnail have a
@@ -5321,8 +5779,6 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
         </div>`;
       })()}
       <textarea class="pattern-input" id="patternTargetBox" placeholder="WYROBGWYR&#10;OOOOOOOOO&#10;GGGYYYBBB&#10;..." aria-label="Target mosaic patterns, one 9-letter W Y R O B G line per cube">${appState.patternTargetInput.replace(/</g, '&lt;')}</textarea>
-      <div id="duplicateTargetWarningArea" aria-live="polite"></div>
-      <div id="targetCountCheckArea" aria-live="polite"></div>
       <div class="matcher-row">
         <label for="expectedCountInput">Expected number of cubes (optional, from your PDF/instructions):</label>
         <input type="number" min="1" id="expectedCountInput" value="${appState.patternExpectedCount ?? ''}" placeholder="e.g. 600">
@@ -5339,25 +5795,24 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
         <input type="number" min="1" id="sectionFirstHeightInput" value="${appState.patternSectionFirstHeight}" placeholder="1" style="width:68px;"> row${appState.patternSectionFirstHeight === 1 ? '' : 's'}
       </div>
       <div style="margin-bottom:10px;">
-        <label for="blockOrderCheck" style="display:flex; align-items:center; gap:8px; cursor:pointer; width:fit-content;">
-          <input type="checkbox" id="blockOrderCheck" ${appState.patternBlockOrder ? 'checked' : ''} style="flex-shrink:0; width:18px; height:18px; accent-color:var(--accent); margin:0;">
-          <span><strong>Solve block-by-block</strong> <span style="color:var(--text-dim); font-weight:400;">(for backing-board kits, e.g. a 10&times;10 board)</span></span>
-        </label>
-        <p class="panel-desc" style="margin:4px 0 0 26px; line-height:1.5;">
-          The walkthrough finishes every cube of one board &mdash; bottom row first, left to right, then up &mdash; before moving on; boards go left to right, then up a board-row. Cubes needing no moves are included, so each board is truly complete before you mount it.
-        </p>
-        <div class="matcher-row" style="margin:6px 0 0 26px;">
-          <label for="boardWidthInput">Board size:</label>
+        <div class="matcher-row">
+          <label for="boardWidthInput">Board size (your backing boards):</label>
           <input type="number" min="1" id="boardWidthInput" value="${appState.patternBoardWidth}" placeholder="10" style="width:52px;"> wide &times;
           <input type="number" min="1" id="boardHeightInput" value="${appState.patternBoardHeight}" placeholder="10" style="width:52px;"> rows
           <span style="font-size:0.7rem; color:var(--text-dim);">(your physical backing board &mdash; separate from the PDF section size above, which only affects A1/B1 labels)</span>
         </div>
       </div>
       <p class="panel-desc" style="margin-top:6px;">Line 1 of your pasted list is treated as row 1, column 1 (bottom-left), reading left-to-right then up &mdash; matching the PDF's ordering. The preview grid below shows the mosaic with the bottom row at the bottom, matching your source image.</p>
-      <div id="mosaicPreviewArea"></div>
+        </div>
+      </details>
       <div id="mosaicProgressArea"></div>
     </div>
+    <div class="phase-foot"><button type="button" class="secondary-btn phase-back" data-go="1">&larr; Starting cubes</button><button type="button" class="primary phase-next" data-go="3">Next: Build the plan &rarr;</button></div>
+    </section>
 
+
+    <section class="phase" data-phase="3" ${ph === 3 ? '' : 'hidden'} aria-labelledby="phaseHead3">
+    <h2 class="section-heading" id="phaseHead3"><span class="step-badge">STEP 3</span>Build the mosaic</h2>
     <details class="accordion" id="howToReadAccordion" style="margin-bottom:16px;">
       <summary>How to read your turn instructions (read this before turning any cubes)</summary>
       <div class="accordion-body" style="font-size:0.8rem; line-height:1.6; color:var(--text-dim);">
@@ -5367,13 +5822,15 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
       </div>
     </details>
 
-    <h2 class="section-heading"><span class="step-badge">STEP 3</span>Build the mosaic plan</h2>
     <div id="poolVsTargetArea" aria-live="polite" style="margin-bottom:10px;"></div>
     <button class="primary" id="submitPlanBtn" ${!canSubmitPattern() ? 'disabled' : ''}>${submitPlanLabel()}</button>
 
     <div id="planRunStatusAnnouncer" class="sr-only" aria-live="polite" role="status"></div>
     <div id="planResultArea"></div>
+    <div class="phase-foot"><button type="button" class="secondary-btn phase-back" data-go="2">&larr; Target mosaic</button><span></span></div>
+    </section>
   `;
+  wirePhaseNav();
 
   renderSourceRows(savedExports);
 
@@ -5926,17 +6383,26 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
     const v = parseInt(e.target.value, 10);
     if (v > 0) { appState.patternBoardHeight = v; applyBoardSizeLive(); }
   };
-  document.getElementById('blockOrderCheck').onchange = (e) => {
-    appState.patternBlockOrder = e.target.checked;
-    // Also applies live to an already-computed plan (the ordering is
-    // purely a view over the same placements, so switching is always
-    // safe), and gets persisted so a reload keeps the choice.
-    if (appState.patternPlanState) {
-      appState.patternPlanState.blockOrder = e.target.checked;
-      if (appState.patternPlanState.status === 'done') savePlanRunProgress(appState.patternPlanState);
-    }
-    renderPlanResult();
+  const details = document.getElementById('targetDetails');
+  details.ontoggle = () => { appState.targetDetailsOpen = details.open; };
+  const targetTabs = [...document.querySelectorAll('.target-tabs .source-tab')];
+  const pickTargetTab = (tab) => {
+    appState.targetTab = tab.dataset.tab;
+    try { localStorage.setItem('cubeFaceSolver.targetTab', appState.targetTab); } catch (e) {}
+    targetTabs.forEach(t => { const on = t === tab; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; document.getElementById(`targetPane_${t.dataset.tab}`).hidden = !on; });
+    mountMaker();
   };
+  targetTabs.forEach((tab, i) => {
+    tab.onclick = () => pickTargetTab(tab);
+    tab.onkeydown = (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const next = targetTabs[(i + step + targetTabs.length) % targetTabs.length];
+      pickTargetTab(next); next.focus();
+    };
+  });
+  mountMaker();
   document.getElementById('submitPlanBtn').onclick = handleSubmitPlan;
 
   renderMosaicPreview();
@@ -6542,6 +7008,7 @@ function buildFinalPlacementCardHtml(placement, planState) {
 // the overall shape/silhouette against your source image BEFORE
 // submitting, while mistakes are still cheap to fix.
 function renderMosaicPreview() {
+  updateTargetDetailsSummary();
   const el = document.getElementById('mosaicPreviewArea');
   if (!el) return;
   const width = appState.patternMosaicWidth;
@@ -6613,9 +7080,13 @@ function scheduleMosaicProgressPreview() {
   }, 150);
 }
 
+// Drawn in two places: under the Step 2 preview, and in Step 3 beside the
+// walkthrough. lastMosaicProgressHtml lets Step 3 show it straight away when
+// the plan list is redrawn, instead of flashing empty until the next update.
+let lastMosaicProgressHtml = '';
 function renderMosaicProgressPreview() {
-  const el = document.getElementById('mosaicProgressArea');
-  if (!el) return;
+  const targets = ['mosaicProgressArea', 'mosaicProgressArea3'].map(id => document.getElementById(id)).filter(Boolean);
+  const el = { set innerHTML(html) { lastMosaicProgressHtml = html; targets.forEach(t => { t.innerHTML = html; }); } };
 
   const planState = appState.patternPlanState;
   const width = planState ? planState.mosaicWidth : null;
@@ -6655,6 +7126,9 @@ function renderMosaicProgressPreview() {
   };
 
   const cellPx = (totalRows * width) > 2000 ? 4 : ((totalRows * width) > 500 ? 6 : 10);
+  // The next cube to place, in the order the walkthrough goes.
+  const nextIdx = planState.status === 'done' ? (cubeViewerNavigableIndices(planState).find(i => !planState.placements[i].placed) ?? -1) : -1;
+  const nextLine = nextIdx >= 0 ? planState.placements[nextIdx].targetLineNum : null;
   const cellParts = [];
   for (let visualRow = 0; visualRow < totalRows; visualRow++) {
     const row = totalRows - visualRow; // top of the grid = highest row number
@@ -6674,15 +7148,20 @@ function renderMosaicProgressPreview() {
       const bBottom = (done && keyFor(row - 1, col) !== key) ? '2px solid var(--success)' : 'none';
       const bLeft = (done && keyFor(row, col - 1) !== key) ? '2px solid var(--success)' : 'none';
       const bRight = (done && keyFor(row, col + 1) !== key) ? '2px solid var(--success)' : 'none';
-      const opacity = done ? '1' : '0.35';
+      // Each cube lights up once it's placed; the rest stay faded.
+      // Placed cubes show their real colour; the rest are washed toward grey.
+      const opacity = '1';
+      const lit = done || (p && p.placed);
+      const shown = (lit || !p) ? hex : (() => { const v = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)); return `rgb(${v.map(c => Math.round(c * 0.3 + 0xb4 * 0.7)).join(',')})`; })();
+      const ring = lineNum === nextLine ? ' position:relative; z-index:1; outline:2px solid #fff; box-shadow:0 0 0 4px var(--accent);' : '';
 
-      cellParts.push(`<div style="width:${cellPx}px; height:${cellPx}px; background:${hex}; opacity:${opacity}; border-top:${bTop}; border-bottom:${bBottom}; border-left:${bLeft}; border-right:${bRight}; box-sizing:border-box;"></div>`);
+      cellParts.push(`<div style="width:${cellPx}px; height:${cellPx}px; background:${shown}; opacity:${opacity}; border-top:${bTop}; border-bottom:${bBottom}; border-left:${bLeft}; border-right:${bRight}; box-sizing:border-box;${ring}"></div>`);
     }
   }
 
   const doneBoards = [...blockStats.values()].filter(s => s.placed === s.total).length;
   const grid = `<div aria-hidden="true" style="margin-top:10px; display:grid; grid-template-columns:repeat(${width}, ${cellPx}px); gap:1px; background:#000; padding:4px; border-radius:6px; width:fit-content; max-width:100%; overflow:auto;">${cellParts.join('')}</div>`;
-  const caption = `<p class="panel-desc" style="margin-top:6px;"><strong>${doneBoards}</strong>/${blockStats.size} board${blockStats.size === 1 ? '' : 's'} complete &mdash; finished boards are outlined and shown at full brightness; everything else is dimmed.</p>`;
+  const caption = `<p class="panel-desc" style="margin-top:6px;"><strong>${doneBoards}</strong>/${blockStats.size} board${blockStats.size === 1 ? '' : 's'} complete &mdash; placed cubes are bright, the rest are faded, and finished boards are outlined in green.${nextLine ? ' The ringed cube is your next spot.' : ''}</p>`;
   el.innerHTML = `<h3 style="font-size:0.8rem; color:var(--text-dim); margin:14px 0 0; text-transform:uppercase; letter-spacing:0.03em;">Live build progress</h3>${grid}${caption}`;
 }
 
@@ -6774,6 +7253,7 @@ function renderDuplicateTargetWarning() {
 }
 
 function renderTargetCountCheck(isPaste) {
+  updateTargetDetailsSummary();
   const el = document.getElementById('targetCountCheckArea');
   if (!el) return;
   const rawInput = appState.patternTargetInput;
@@ -7133,6 +7613,7 @@ function renderPlanResult() {
     </div>
     ${planState.status === 'done' && planState.placements.length > 0 ? `<div style="text-align:right; margin:-10px 0 12px;"><button type="button" class="reset-link" id="openReviewModeBtn" style="margin:0; font-size:0.78rem;">&#128269; Verify placement, row by row &rarr;</button></div>` : ''}
     ${dashboardBlock}
+    ${planState.status === 'done' ? `<div id="mosaicProgressArea3">${lastMosaicProgressHtml}</div>` : ''}
     ${planState.status === 'done' ? (() => {
       const total = planState.placements.length;
       const pct = total === 0 ? 0 : Math.round(100 * placedCount / total);
@@ -8065,6 +8546,7 @@ function finishSubmitPlan() {
 function handleResumePlan() {
   const saved = loadPlanRunProgress();
   if (!saved) return;
+  appState.patternPhase = 3;
   appState.patternPlanState = saved;
   mosaicCongratsUiMode = null;
   mosaicCongratsPlacementIndex = null;
@@ -8563,6 +9045,7 @@ function restorePlanFromBackupJson(jsonText) {
   adoptSavedPlan(plan);
   clearPlanRunProgress();
   const stored = savePlanRunProgress(plan);
+  appState.patternPhase = 3;
   return { ok: true, stored, placed: plan.placements.filter(p => p.placed).length, total: plan.placements.length };
 }
 
