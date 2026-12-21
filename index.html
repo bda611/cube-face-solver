@@ -660,12 +660,13 @@
     align-items: center;
     gap: 8px;
   }
-  .source-tabs { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 4px; padding: 4px; border-radius: 9px; background: var(--track); }
+  .source-tabs { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 9px; background: var(--track); }
   .source-tab { min-height: 44px; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text-dim); font: inherit; font-weight: 600; line-height: 1.25; text-align: center; cursor: pointer; }
   .source-tab:hover:not(:disabled) { background: var(--panel); color: var(--text); }
   .source-tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
   .source-tab:disabled { opacity: 0.5; cursor: not-allowed; }
-  .source-tab em { font-style: normal; font-weight: 400; }
+  .source-tab em { font-style: normal; font-weight: 400; font-size: 0.85em; }
+  @media (max-width: 480px) { .source-tabs { gap: 2px; padding: 3px; } .source-tab { padding: 6px 4px; font-size: 0.78rem; } }
   .source-card .source-card-body { margin-top: 10px; }
   .source-card .source-card-body.disabled { opacity: 0.4; pointer-events: none; }
 
@@ -5243,7 +5244,7 @@ function renderPatternMode() {
   el.innerHTML = `
     <h2 class="section-heading"><span class="step-badge">STEP 1</span>Starting state</h2>
     <div class="panel">
-      <p class="panel-desc">Any cube you don't account for below is assumed to be a solved cube &mdash; Claude works out how many you need from your target list, so you never have to count. Add a source row only for cubes that AREN'T starting solved (leftovers from an earlier mosaic, or a custom starting pattern). You can add more than one &mdash; e.g. one row for last month's mosaic's leftovers plus another for a different saved mosaic, all pooled together for this one. If you don't know what state your cubes are in, choose <strong>Paint each cube as I go</strong>.</p>
+      <p class="panel-desc">Any cube you don't account for below is assumed to be a solved cube &mdash; Claude works out how many you need from your target list, so you never have to count. Add a source row only for cubes that AREN'T starting solved (leftovers from an earlier mosaic, or a custom starting pattern). You can add more than one &mdash; e.g. one row for last month's mosaic's leftovers plus another for a different saved mosaic, all pooled together for this one. If you don't know what state your cubes are in, choose the <strong>Paint as I go</strong> tab.</p>
       <div class="source-cards" id="sourceRowsContainer"></div>
       <button class="secondary-btn" id="addSourceRowBtn" style="margin-bottom:0;">+ Add another source</button>
     </div>
@@ -5926,10 +5927,10 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
 // no clarification. Rows beyond the first get a "remove" control.
 // The four kinds of starting cubes, shown as tabs on each source row.
 const SOURCE_TABS = [
-  ['lastExport', 'LastExport', "Saved mosaic's pattern"],
-  ['paste', 'Paste', 'Input color pattern'],
+  ['lastExport', 'LastExport', 'Saved mosaic'],
+  ['paste', 'Paste', 'Color pattern'],
   ['solved', 'Solved', 'Solved cubes'],
-  ['paint', 'Paint', 'Paint each cube as I go'],
+  ['paint', 'Paint', 'Paint as&nbsp;I&nbsp;go'],
 ];
 
 function renderSourceRows(savedExports) {
@@ -5943,7 +5944,7 @@ function renderSourceRows(savedExports) {
             const off = typeValue === 'lastExport' && noSavedExports;
             const on = row.type === typeValue;
             return `<button type="button" role="tab" class="source-tab" id="rowType${idPart}${row.id}" data-type="${typeValue}"
-              aria-selected="${on}" aria-controls="rowBody${row.id}" tabindex="${on ? 0 : -1}" ${off ? 'disabled title="No saved mosaics yet"' : ''}>${label}${off ? '<br><em>(none saved yet)</em>' : ''}</button>`;
+              aria-selected="${on}" aria-controls="rowBody${row.id}" tabindex="${on ? 0 : -1}" ${off ? 'disabled title="No saved mosaics yet"' : ''}>${label}${off ? '<br><em>(none yet)</em>' : ''}</button>`;
           }).join('')}
         </div>
         ${appState.patternStartRows.length > 1 ? `<button type="button" class="reset-link" style="margin:0; font-size:0.75rem;" id="removeRow${row.id}">remove</button>` : ''}
@@ -6738,7 +6739,7 @@ function renderDuplicateTargetWarning() {
   el.innerHTML = `
     <div class="pattern-status status-error" style="line-height:1.5;">
       &#9888; This target list looks identical to your saved export <strong>"${match.name.replace(/</g, '&lt;')}"</strong> (saved ${new Date(match.savedAt).toLocaleDateString()}).
-      If you're trying to reuse those real cubes, don't build this as a target &mdash; go to <strong>Step 1</strong> and pick "Saved mosaic's pattern" &rarr; "${match.name.replace(/</g, '&lt;')}" as your <strong>starting pool</strong> instead, with a DIFFERENT mosaic's patterns pasted here as the target.
+      If you're trying to reuse those real cubes, don't build this as a target &mdash; go to <strong>Step 1</strong> and pick the "Saved mosaic" tab &rarr; "${match.name.replace(/</g, '&lt;')}" as your <strong>starting pool</strong> instead, with a DIFFERENT mosaic's patterns pasted here as the target.
       Building this as a target just simulates solving it from scratch and has nothing to do with your real cubes' current states.
     </div>`;
 }
