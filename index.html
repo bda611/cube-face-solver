@@ -624,7 +624,11 @@
   .paint-edge-right { grid-column:3; grid-row:2; }
   .paint-edge-bottom { grid-column:2; grid-row:3; }
   .paint-grid { display:grid; grid-template-columns:repeat(3, 20px); grid-template-rows:repeat(3, 20px); gap:2px; background:#000; padding:2px; border-radius:4px; }
-  .paint-cell { width:20px; height:20px; border-radius:3px; cursor:pointer; border:1px solid rgba(0,0,0,0.4); }
+  .paint-cell { width:20px; height:20px; border-radius:3px; cursor:pointer; border:1px solid rgba(0,0,0,0.4); position:relative; }
+  .paint-cell.paint-auto::after { content:''; position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:rgba(0,0,0,0.55); box-shadow:0 0 0 1px rgba(255,255,255,0.9); pointer-events:none; }
+  #paintAutoNote { padding:4px 16px 0; font-size:0.78rem; color:var(--text-dim); }
+  #paintAutoNote:empty { display:none; }
+  #paintAutoNote.paint-msg-error { color:var(--error); }
   .paint-cell.paint-center { cursor:default; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.35); }
   .section-group { margin-top: 8px; }
   .section-group:first-child { margin-top: 2px; }
@@ -3743,6 +3747,158 @@ function validateCubeState(s) {
   if (eo.reduce((a, b) => a + b, 0) % 2) return { ok: false, code: 'flip', stickers: [] };
   if (permutationParity(cp) !== permutationParity(ep)) return { ok: false, code: 'swap', stickers: [] };
   return { ok: true };
+}
+
+// Works out stickers that can only be one color, from the stickers painted so
+// far. `known` is 54 cube letters (U/R/F/D/L/B) or null for "not painted yet".
+// Returns { conflict: true } if the painted stickers can't all be right, or
+// { fill: { index: letter } } for every unpainted sticker that has exactly one
+// possible color on any real cube that matches what's painted.
+//
+// It never guesses. Every rule below only ever removes possibilities that a
+// real cube can't have (wrong colors for the piece, a piece used twice, a
+// corner twisted or an edge flipped in place, two pieces swapped), so a
+// sticker is filled in only when every real cube that fits the painted
+// stickers agrees on it. When a check would take too long, it's skipped,
+// which can only mean filling in less, never filling in something wrong.
+function deduceCubeStickers(known) {
+  const KINDS = [
+    { facelets: CORNER_FACELETS, names: CORNER_NAMES, oris: 3 },
+    { facelets: EDGE_FACELETS, names: EDGE_NAMES, oris: 2 },
+  ];
+  // The color piece j puts on facelet m of a slot when it sits with orientation o
+  // (the same convention validateCubeState reads pieces with).
+  const colorAt = (kind, j, o, m) => kind.names[j][(m - o + kind.oris) % kind.oris];
+
+  // cand[k][slot] = list of [piece, orientation] that fit the painted stickers.
+  const cand = KINDS.map(kind => kind.facelets.map(facelets => {
+    const list = [];
+    for (let j = 0; j < kind.names.length; j++) {
+      for (let o = 0; o < kind.oris; o++) {
+        if (facelets.every((f, m) => known[f] == null || known[f] === colorAt(kind, j, o, m))) list.push([j, o]);
+      }
+    }
+    return list;
+  }));
+  const anyEmpty = () => cand.some(slots => slots.some(list => list.length === 0));
+  if (anyEmpty()) return { conflict: true };
+
+  // Orientation rule: corner twists add up to a multiple of 3, edge flips to a
+  // multiple of 2. Keeps an orientation only if the other slots can make up the rest.
+  const orientationPass = (k) => {
+    const mod = KINDS[k].oris, slots = cand[k];
+    const sets = slots.map(list => [...new Set(list.map(c => c[1]))]);
+    let changed = false;
+    slots.forEach((list, s) => {
+      let reach = new Set([0]);
+      sets.forEach((set, t) => {
+        if (t === s) return;
+        const next = new Set();
+        reach.forEach(r => set.forEach(o => next.add((r + o) % mod)));
+        reach = next;
+      });
+      const kept = list.filter(c => reach.has((mod - c[1]) % mod));
+      if (kept.length !== list.length) { cand[k][s] = kept; changed = true; }
+    });
+    return changed;
+  };
+
+  // Piece rule: every piece is used exactly once. Lists every way of putting
+  // pieces in slots (up to a limit), noting which piece-in-slot choices occur
+  // with an even and with an odd swap count. Returns null if the limit was hit.
+  const LIMIT = 60000;
+  const matchings = (k) => {
+    const slots = cand[k], n = slots.length;
+    const pieces = slots.map(list => [...new Set(list.map(c => c[0]))]);
+    const order = [...Array(n).keys()].sort((a, b) => pieces[a].length - pieces[b].length);
+    const used = new Array(n).fill(false), perm = new Array(n);
+    const seen = [new Set(), new Set()];
+    let count = 0, nodes = 0, aborted = false;
+    const parityOf = () => permutationParity(perm);
+    const walk = (d) => {
+      if (aborted) return;
+      if (++nodes > LIMIT * 8) { aborted = true; return; }
+      if (d === n) {
+        if (++count > LIMIT) { aborted = true; return; }
+        const p = parityOf();
+        for (let s = 0; s < n; s++) seen[p].add(s * 16 + perm[s]);
+        return;
+      }
+      const s = order[d];
+      for (const j of pieces[s]) {
+        if (used[j]) continue;
+        used[j] = true; perm[s] = j;
+        walk(d + 1);
+        used[j] = false;
+        if (aborted) return;
+      }
+    };
+    walk(0);
+    return aborted ? null : seen;
+  };
+
+  // Swap rule: corners and edges always have the same swap parity. Applied only
+  // when every arrangement could be listed; otherwise just "each piece once"
+  // is used, through a matching check.
+  const fitsSomeMatching = (k, s, j) => {
+    const slots = cand[k], n = slots.length;
+    const pieces = slots.map(list => [...new Set(list.map(c => c[0]))]);
+    const owner = new Array(n).fill(-1);
+    owner[j] = s;
+    const tryAssign = (t, seen) => {
+      for (const p of pieces[t]) {
+        if (p === j || seen[p]) continue;
+        seen[p] = true;
+        if (owner[p] === -1 || tryAssign(owner[p], seen)) { owner[p] = t; return true; }
+      }
+      return false;
+    };
+    for (let t = 0; t < n; t++) if (t !== s && !tryAssign(t, new Array(n).fill(false))) return false;
+    return true;
+  };
+
+  for (let round = 0; round < 12; round++) {
+    let changed = false;
+    for (let k = 0; k < 2; k++) changed = orientationPass(k) || changed;
+    if (anyEmpty()) return { conflict: true };
+    const seen = [matchings(0), matchings(1)];
+    if (seen[0] && seen[1]) {
+      if (seen[0][0].size + seen[0][1].size === 0 || seen[1][0].size + seen[1][1].size === 0) return { conflict: true };
+      const parities = [0, 1].filter(p => seen[0][p].size && seen[1][p].size);
+      if (!parities.length) return { conflict: true };
+      for (let k = 0; k < 2; k++) {
+        cand[k] = cand[k].map((list, s) => {
+          const kept = list.filter(c => parities.some(p => seen[k][p].has(s * 16 + c[0])));
+          if (kept.length !== list.length) changed = true;
+          return kept;
+        });
+      }
+    } else {
+      for (let k = 0; k < 2; k++) {
+        cand[k] = cand[k].map((list, s) => {
+          const ok = new Map();
+          const kept = list.filter(c => {
+            if (!ok.has(c[0])) ok.set(c[0], fitsSomeMatching(k, s, c[0]));
+            return ok.get(c[0]);
+          });
+          if (kept.length !== list.length) changed = true;
+          return kept;
+        });
+      }
+    }
+    if (anyEmpty()) return { conflict: true };
+    if (!changed) break;
+  }
+
+  const fill = {};
+  KINDS.forEach((kind, k) => kind.facelets.forEach((facelets, s) => {
+    facelets.forEach((f, m) => {
+      if (known[f] != null) return;
+      const colors = new Set(cand[k][s].map(([j, o]) => colorAt(kind, j, o, m)));
+      if (colors.size === 1) fill[f] = [...colors][0];
+    });
+  }));
+  return { fill };
 }
 
 // Plain-language version of a validateCubeState failure.
@@ -10273,6 +10429,10 @@ function openCubePainter(placementIndex) {
   FACE_ORDER.forEach((f, fi) => { paint[fi * 9 + 4] = CUBE_LETTER_TO_MOSAIC_CODE[f]; });
   let activeCode = 'Y';
   let flagged = new Set();
+  // painted[i]: you set this sticker (typed or tapped). auto: stickers the app
+  // filled in because only one color is possible (see deduceCubeStickers).
+  const painted = new Array(54).fill(false);
+  let auto = new Set();
   const toCubeString = () => paint.map(c => MOSAIC_CODE_TO_CUBE_LETTER[c]).join('');
 
   closeCubeViewer();
@@ -10316,7 +10476,7 @@ function openCubePainter(placementIndex) {
       <div class="cube-viewer-header">
         <div>
           <h3>Paint this cube's current state</h3>
-          <div style="font-size:0.72rem; color:var(--text-dim); margin-top:2px;">Hold your cube with the <strong>green</strong> center on top and the <strong>red</strong> center facing you (white on the right). Every sticker starts white. Type each sticker's color in turn, following the highlight, or tap stickers to paint them.</div>
+          <div style="font-size:0.72rem; color:var(--text-dim); margin-top:2px;">Hold your cube with the <strong>green</strong> center on top and the <strong>red</strong> center facing you (white on the right). Every sticker starts white. Type each sticker's color in turn, following the highlight, or tap stickers to paint them. Stickers that can only be one color fill in by themselves, marked with a dot; tap one to change it.</div>
         </div>
         <button class="cube-viewer-close" id="cubePainterCloseBtn" aria-label="Cancel">&times;</button>
       </div>
@@ -10343,6 +10503,7 @@ function openCubePainter(placementIndex) {
         </div>
       </div>
       <div id="paintCursorLabel"></div>
+      <div id="paintAutoNote" aria-live="polite"></div>
       <div id="paintMsg" role="status" aria-live="polite"></div>
       <div id="paintMatchOffer" hidden></div>
       <div class="cube-viewer-controls">
@@ -10386,14 +10547,39 @@ function openCubePainter(placementIndex) {
     activeCode = code;
     overlay.querySelectorAll('.paint-swatch').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.code === code)));
   };
-  const setSticker = (i, code) => {
-    if (paint[i] === code) return;
+  const drawSticker = (i, code) => {
     paint[i] = code;
     cellEls[i].style.background = hexOf(code);
+  };
+  // Re-works-out every sticker that can only be one color, from the ones you set.
+  const refreshAuto = () => {
+    const known = paint.map((c, i) => (painted[i] || i % 9 === 4) ? MOSAIC_CODE_TO_CUBE_LETTER[c] : null);
+    const result = deduceCubeStickers(known);
+    const fill = result.conflict ? {} : result.fill;
+    const next = new Set(Object.keys(fill).map(Number));
+    auto.forEach(i => { if (!next.has(i)) { drawSticker(i, 'W'); cellEls[i].classList.remove('paint-auto'); } });
+    next.forEach(i => { drawSticker(i, CUBE_LETTER_TO_MOSAIC_CODE[fill[i]]); cellEls[i].classList.add('paint-auto'); });
+    auto = next;
+    const note = overlay.querySelector('#paintAutoNote');
+    note.className = result.conflict ? 'paint-msg-error' : '';
+    note.textContent = result.conflict
+      ? "These colors can't all be on a real cube, so filling in has paused. One of the stickers you set is probably wrong."
+      : (auto.size ? `${auto.size} sticker${auto.size === 1 ? '' : 's'} filled in for you (marked with a dot).` : '');
+  };
+  const setSticker = (i, code, byYou = true) => {
+    const was = painted[i];
+    painted[i] = byYou;
+    cellEls[i].classList.remove('paint-auto');
+    auto.delete(i);
+    if (paint[i] === code && was === byYou) return;
+    drawSticker(i, code);
     setFlags([]);
+    refreshAuto();
     if (painterViewer) painterViewer.setState(toCubeString());
     updateCounts();
   };
+  // Typing skips stickers that were filled in for you.
+  const skipAuto = () => { while (cursorPos < PAINT_ENTRY_ORDER.length && auto.has(PAINT_ENTRY_ORDER[cursorPos])) cursorPos++; };
 
   // The cursor is the next sticker a typed color goes to. The 3D view follows
   // it around the cube, so the sticker being asked about is always in view.
@@ -10421,15 +10607,18 @@ function openCubePainter(placementIndex) {
   };
   const typeColor = (code) => {
     setActive(code);
+    skipAuto();
     if (cursorPos >= PAINT_ENTRY_ORDER.length) return;
     setSticker(PAINT_ENTRY_ORDER[cursorPos], code);
     cursorPos++;
+    skipAuto();
     showCursor();
   };
   const paintSticker = (i) => {
     if (i % 9 === 4) return;
-    setSticker(i, activeCode);
+    setSticker(i, activeCode); // also how a filled-in sticker gets changed
     cursorPos = PAINT_ENTRY_ORDER.indexOf(i) + 1; // typing carries on from whatever was just tapped
+    skipAuto();
     showCursor();
   };
 
@@ -10486,8 +10675,12 @@ function openCubePainter(placementIndex) {
     for (let i = 0; i < 54; i++) {
       if (i % 9 === 4) continue;
       paint[i] = 'W';
+      painted[i] = false;
       cellEls[i].style.background = hexOf('W');
+      cellEls[i].classList.remove('paint-auto');
     }
+    auto = new Set();
+    refreshAuto();
     setFlags([]);
     if (painterViewer) painterViewer.setState(toCubeString());
     updateCounts();
@@ -10617,9 +10810,11 @@ function openCubePainter(placementIndex) {
     if (!offerEl.hidden) return; // the offer needs an answer before painting carries on
     if (e.key === 'Backspace') {
       e.preventDefault();
-      if (cursorPos === 0) return;
-      cursorPos--;
-      setSticker(PAINT_ENTRY_ORDER[cursorPos], 'W');
+      let back = cursorPos - 1;
+      while (back >= 0 && auto.has(PAINT_ENTRY_ORDER[back])) back--;
+      if (back < 0) return;
+      cursorPos = back;
+      setSticker(PAINT_ENTRY_ORDER[cursorPos], 'W', false);
       showCursor();
       return;
     }

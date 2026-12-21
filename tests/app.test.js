@@ -893,3 +893,30 @@ test('text from the mosaic maker sets the width and board layout itself', () => 
   assert.deepEqual([t.appState.patternMosaicWidth, t.appState.patternExpectedCount, t.appState.patternBlockOrder, t.appState.patternBoardWidth, t.appState.patternBoardHeight], [40, 2000, true, 10, 10]);
   assert.equal(t.applyMosaicMakerHeader('WWWWWWWWW'), null, 'ordinary text is left alone');
 });
+
+test('the paint screen only fills in stickers that can be just one color', () => {
+  const { t, Cube } = app;
+  const faceIdx = f => [...Array(9).keys()].map(k => f * 9 + k);
+  const belt = new Set([0, 2, 3, 5].flatMap(faceIdx)); // top, front, bottom, back
+  const sideCorners = [1, 4].flatMap(f => [0, 2, 6, 8].map(k => f * 9 + k));
+  for (let n = 0; n < 25; n++) {
+    const s = Cube.random().asString();
+    // Painting order as on the paint screen, stopping partway, plus the full belt.
+    const order = t.PAINT_ENTRY_ORDER;
+    const stop = (n * 7) % 49;
+    const partial = [...s].map((c, i) => (i % 9 === 4 || order.indexOf(i) < stop) ? c : null);
+    const beltOnly = [...s].map((c, i) => (i % 9 === 4 || belt.has(i)) ? c : null);
+    for (const known of [partial, beltOnly]) {
+      const r = t.deduceCubeStickers(known);
+      assert.ok(!r.conflict, 'a real cube was reported as impossible');
+      for (const [i, c] of Object.entries(r.fill)) assert.equal(c, s[i], `sticker ${i} was filled in wrong`);
+    }
+    // With the 4-side belt painted, every corner sticker on the other two sides is certain.
+    const r = t.deduceCubeStickers(beltOnly);
+    sideCorners.forEach(i => assert.equal(r.fill[i], s[i]));
+  }
+  // A painting no real cube can have is reported, not filled in.
+  const bad = [...Cube.random().asString()].map((c, i) => i % 9 === 4 ? c : null);
+  bad[8] = 'U'; bad[9] = 'U'; // two tops on one corner
+  assert.ok(t.deduceCubeStickers(bad).conflict);
+});
