@@ -6002,7 +6002,6 @@ Read each grid's colors exactly as shown in the PDF -- don't infer, simplify, or
       <p class="panel-desc" style="margin-top:6px;">Line 1 of your pasted list is treated as row 1, column 1 (bottom-left), reading left-to-right then up &mdash; matching the PDF's ordering. The preview grid below shows the mosaic with the bottom row at the bottom, matching your source image.</p>
         </div>
       </details>
-      <div id="mosaicProgressArea"></div>
     </div>
     <div class="phase-foot"><button type="button" class="secondary-btn phase-back" data-go="1">&larr; Starting cubes</button><button type="button" class="primary phase-next" data-go="3">Next: Build the plan &rarr;</button></div>
     </section>
@@ -7289,12 +7288,11 @@ function scheduleMosaicProgressPreview() {
   }, 150);
 }
 
-// Drawn in two places: under the Step 2 preview, and in Step 3 beside the
-// walkthrough. lastMosaicProgressHtml lets Step 3 show it straight away when
+// Drawn in Step 3, under the board map. lastMosaicProgressHtml lets Step 3 show it straight away when
 // the plan list is redrawn, instead of flashing empty until the next update.
 let lastMosaicProgressHtml = '';
 function renderMosaicProgressPreview() {
-  const targets = ['mosaicProgressArea', 'mosaicProgressArea3'].map(id => document.getElementById(id)).filter(Boolean);
+  const targets = ['mosaicProgressArea3'].map(id => document.getElementById(id)).filter(Boolean);
   const el = { set innerHTML(html) { lastMosaicProgressHtml = html; targets.forEach(t => { t.innerHTML = html; }); } };
 
   const planState = appState.patternPlanState;
