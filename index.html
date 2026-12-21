@@ -662,7 +662,7 @@
   }
   .source-tabs { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 9px; background: var(--track); }
   .source-tab { min-height: 44px; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text-dim); font: inherit; font-weight: 600; line-height: 1.25; text-align: center; cursor: pointer; }
-  .source-tab:hover:not(:disabled) { background: var(--panel); color: var(--text); }
+  .source-tab:hover:not(:disabled):not([aria-selected="true"]) { background: var(--panel); color: var(--text); }
   .source-tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
   .source-tab:disabled { opacity: 0.5; cursor: not-allowed; }
   .source-tab em { font-style: normal; font-weight: 400; font-size: 0.85em; }
@@ -973,7 +973,9 @@
   section.phase > .section-heading:focus { outline: none; }
   .target-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .target-details { margin-top: 12px; }
-  .restore-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .continue-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 14px; margin-bottom: 14px; border-radius: 10px; background: var(--sunken); border: 1px solid var(--border); font-size: 0.85rem; line-height: 1.45; }
+  .continue-box > div { flex: 1 1 260px; }
+  .restore-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
   .target-details .accordion-body .matcher-row:last-child { margin-bottom: 0; }
   @media (max-width: 480px) { .phase-chip { flex-direction: column; gap: 2px; font-size: 0.75rem; padding: 4px; } }
 
@@ -4995,8 +4997,8 @@ function render() {
   const savedListArea = document.getElementById('savedExportsListArea');
   if (savedListArea) { savedListArea.innerHTML = buildSavedExportsListHtml(); wireSavedExportsList(); }
   const manageBox = document.getElementById('manageSavedBox');
-  if (manageBox) { manageBox.hidden = loadSavedExports().length === 0; manageBox.ontoggle = () => { appState.manageSavedOpen = manageBox.open; }; }
-  document.getElementById('restoreBackupBtn').onclick = () => document.getElementById('restoreBackupFileInput').click();
+  if (manageBox) manageBox.ontoggle = () => { appState.manageSavedOpen = manageBox.open; };
+  document.querySelectorAll('.restore-backup-btn').forEach(btn => { btn.onclick = () => document.getElementById('restoreBackupFileInput').click(); });
   document.getElementById('restoreBackupFileInput').onchange = (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = ''; // so re-selecting the SAME file still fires change next time
@@ -5735,20 +5737,16 @@ function renderPatternMode() {
     <section class="phase" data-phase="1" ${ph === 1 ? '' : 'hidden'} aria-labelledby="phaseHead1">
     <h2 class="section-heading" id="phaseHead1"><span class="step-badge">STEP 1</span>Starting cubes</h2>
     <div class="panel">
+      <div class="continue-box">
+        <div><strong>Continuing a mosaic?</strong> If this browser lost your progress, open your progress file from Google Drive to pick up at your next cube.</div>
+        <button type="button" class="secondary-btn restore-backup-btn" style="margin:0;">&#8593; Restore from backup file</button>
+      </div>
       <p class="panel-desc"><strong>Where are your starting cubes coming from?</strong> Any cubes not covered here count as solved.</p>
       <div class="source-cards" id="sourceRowsContainer"></div>
+      <div id="restoreBackupStatus" style="font-size:0.8rem; margin:-4px 0 10px;" aria-live="polite"></div>
       <button class="secondary-btn" id="addSourceRowBtn" style="margin-bottom:0;">+ Add another source</button>
       <p class="panel-desc" style="margin:6px 0 0; font-size:0.78rem;">Only for mixing cubes from more than one place. With a single saved mosaic of the same size, the app can tell you which board and spot to grab each cube from; adding a second source turns that off.</p>
-      <div class="restore-row">
-        <button type="button" class="secondary-btn" id="restoreBackupBtn" style="margin:0;">&#8593; Restore from backup file</button>
-        <span class="panel-desc" style="margin:0;">Your progress file or a saved mosaic file, if this browser has lost them.</span>
-        <input type="file" id="restoreBackupFileInput" accept=".json,application/json" style="display:none;">
-      </div>
-      <div id="restoreBackupStatus" style="min-height:1.1em; margin-top:6px; font-size:0.8rem;" aria-live="polite"></div>
-      <details class="accordion" id="manageSavedBox" ${appState.manageSavedOpen ? 'open' : ''} style="margin-top:8px;">
-        <summary>Manage saved mosaics</summary>
-        <div class="accordion-body"><div id="savedExportsListArea"></div></div>
-      </details>
+      <input type="file" id="restoreBackupFileInput" accept=".json,application/json" style="display:none;">
     </div>
     <div class="phase-foot"><span></span><button type="button" class="primary phase-next" data-go="2">Next: Target mosaic &rarr;</button></div>
     </section>
@@ -6479,7 +6477,7 @@ function renderSourceRows(savedExports) {
       <div class="source-card-title" style="justify-content:space-between; align-items:flex-start;">
         <div class="source-tabs" role="tablist" aria-label="Where this row's starting cubes come from">
           ${SOURCE_TABS.map(([typeValue, idPart, label]) => {
-            const off = typeValue === 'lastExport' && noSavedExports;
+            const off = false; // Saved mosaic is never greyed out: it's also where Restore from backup file lives
             const on = row.type === typeValue;
             return `<button type="button" role="tab" class="source-tab" id="rowType${idPart}${row.id}" data-type="${typeValue}"
               aria-selected="${on}" aria-controls="rowBody${row.id}" tabindex="${on ? 0 : -1}" ${off ? 'disabled title="No saved mosaics yet"' : ''}>${label}${off ? '<br><em>(none yet)</em>' : ''}</button>`;
@@ -6489,10 +6487,21 @@ function renderSourceRows(savedExports) {
       </div>
       <div class="source-card-body" role="tabpanel" id="rowBody${row.id}" aria-labelledby="rowType${(SOURCE_TABS.find(t => t[0] === row.type) || SOURCE_TABS[0])[1]}${row.id}">
         ${row.type === 'lastExport' ? `
+          ${noSavedExports ? `<p class="panel-desc" style="margin:0 0 4px;">No saved mosaics in this browser yet.</p>` : `
           <select class="pattern-input" id="rowExport${row.id}" aria-label="Choose a saved export to use as the starting source">
-            <option value="">-- choose a saved export --</option>
+            <option value="">-- choose a saved mosaic --</option>
             ${savedExports.map(e => `<option value="${e.name.replace(/"/g, '&quot;')}" ${row.exportName === e.name ? 'selected' : ''}>${e.name} (${e.lines.length} cube${e.lines.length === 1 ? '' : 's'}, saved ${new Date(e.savedAt).toLocaleDateString()})</option>`).join('')}
           </select>
+          `}
+          <div class="restore-row">
+            <button type="button" class="secondary-btn restore-backup-btn" style="margin:0;">&#8593; Restore from backup file</button>
+            <span class="panel-desc" style="margin:0;">Saved mosaic missing? Open its backup file.</span>
+          </div>
+          ${!noSavedExports && row.id === (appState.patternStartRows.find(r => r.type === 'lastExport') || {}).id ? `
+          <details class="accordion" id="manageSavedBox" ${appState.manageSavedOpen ? 'open' : ''} style="margin-top:10px;">
+            <summary>Manage saved mosaics</summary>
+            <div class="accordion-body"><div id="savedExportsListArea"></div></div>
+          </details>` : ''}
         ` : ''}
         ${row.type === 'paste' ? `
           <p class="panel-desc">One 54-letter U/R/F/D/L/B line per cube. If you have a Ruwix-style PDF describing your STARTING cubes, share it with Claude in chat and ask for this format.</p>
