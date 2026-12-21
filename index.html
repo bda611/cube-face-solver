@@ -5244,9 +5244,10 @@ function renderPatternMode() {
   el.innerHTML = `
     <h2 class="section-heading"><span class="step-badge">STEP 1</span>Starting state</h2>
     <div class="panel">
-      <p class="panel-desc">Any cube you don't account for below is assumed to be a solved cube &mdash; Claude works out how many you need from your target list, so you never have to count. Add a source row only for cubes that AREN'T starting solved (leftovers from an earlier mosaic, or a custom starting pattern). You can add more than one &mdash; e.g. one row for last month's mosaic's leftovers plus another for a different saved mosaic, all pooled together for this one. If you don't know what state your cubes are in, choose the <strong>Paint as I go</strong> tab.</p>
+      <p class="panel-desc"><strong>Where are your starting cubes coming from?</strong> Any cubes not covered here count as solved.</p>
       <div class="source-cards" id="sourceRowsContainer"></div>
       <button class="secondary-btn" id="addSourceRowBtn" style="margin-bottom:0;">+ Add another source</button>
+      <p class="panel-desc" style="margin:6px 0 0; font-size:0.78rem;">Only for mixing cubes from more than one place. With a single saved mosaic of the same size, the app can tell you which board and spot to grab each cube from; adding a second source turns that off.</p>
     </div>
 
     <h2 class="section-heading"><span class="step-badge">STEP 2</span>Import target mosaic from Ruwix PDF</h2>
