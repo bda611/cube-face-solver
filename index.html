@@ -7754,6 +7754,9 @@ function patternPictureHtml(pattern) {
 
 // The walkthrough's "which cube do I pick up, and what do I do with it?" box.
 function cubeToUseHtml(p, planState) {
+  if (p.setAside && !p.placed) {
+    return `<strong>Use the cube you set aside earlier for this spot.</strong> Don't paint a new one. ${p.moveCount === 0 ? "It's already done, so no turns are needed." : 'Follow the turns.'}<div class="cube-use-row">${patternPictureHtml(p.mosaicPattern)}<span>Turn the whole cube so this side faces out, this way up.</span></div>`;
+  }
   if (placementNeedsStartChoice(p, planState)) return '<strong>Cube to use:</strong> any cube from your pile.';
   if (p.startSource === 'painted') return '<strong>Cube to use:</strong> the cube you painted for this spot.';
   if (p.homeLine == null || p.setAside) return `<strong>Cube to use:</strong> ${sourceLabelDisplay(p)}.`;

@@ -875,3 +875,12 @@ test('a mosaic built by painting each cube saves all six sides of every cube for
   const next = buildPlan(['RRRRRRRRW', 'WWWWWWWWW', 'GGGGGGGGR', 'BBBWWWOOO'], [{ id: 1, type: 'lastExport', exportName: finalName, pasteText: '' }], 2);
   next.placements.forEach(p => assert.equal(p.startStr, finals[p.homeLine - 1]));
 });
+
+test('a spot with a set-aside cube says to use that cube, not paint a new one', () => {
+  const { t } = app;
+  const plan = buildPlan(['GGGYYYBBB', 'WWWWWWWWW'], paintRow(), 2);
+  assert.equal(t.setCubeAsideForPlacement(1, t.solvedStateString(), 'painted').success, true);
+  const say = t.cubeToUseHtml(plan.placements[1], plan);
+  assert.match(say, /set aside earlier/);
+  assert.match(say, /no turns are needed/);
+});
