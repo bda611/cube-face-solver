@@ -7955,6 +7955,7 @@ function renderPlanResult() {
           // the board -- the same numbering shown as "cube N of 100" in the
           // viewer -- so Row 1 is "cubes 1-10", Row 2 "cubes 11-20", etc.
           const cubeNumOf = new Map(); items.forEach((p, i) => cubeNumOf.set(p, i + 1));
+          const currentRowCubeIdx = planState.status === 'done' ? (cubeViewerNavigableIndices(planState).find(i => !planState.placements[i].placed) ?? -1) : -1;
           const byLocalRow = new Map();
           items.forEach(p => {
             const pos = (bounds && width) ? gridPositionForLine(p.targetLineNum, width) : null;
@@ -7975,7 +7976,9 @@ function renderPlanResult() {
             const rowDisplay = appState.patternSortEasyFirst
               ? [...rowItems].sort((a, b) => a.moveCount - b.moveCount)
               : rowItems;
-            return `<details class="row-subsection"${rowAllDone ? '' : ' open'}>
+            // Only the row holding the next cube to place starts open.
+            const rowIsCurrent = currentRowCubeIdx >= 0 && rowItems.includes(planState.placements[currentRowCubeIdx]);
+            return `<details class="row-subsection"${rowIsCurrent ? ' open' : ''}>
               <summary>${rowNum > 0 ? `Row ${rowNum}` : 'Row ?'} <span style="font-weight:400; color:var(--text-dim); font-size:0.7rem;">${rangeLabel}</span><span class="row-progress">${rowProgress}</span></summary>
               ${!rowAllDone ? `<div style="text-align:right; padding:2px 4px 0;"><button type="button" class="reset-link" style="margin:0; font-size:0.65rem; color:var(--accent-text);" data-mark-section="${rowIdxList}">Mark row done</button></div>` : ''}
               <div class="match-list">${rowDisplay.map(renderItem).join('')}</div>
