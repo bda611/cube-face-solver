@@ -5324,7 +5324,8 @@ function applyImportCorrections(planState, diffs) {
 // lives inside `host`, and every id and class starts with "mm-".
 // When the person presses "Use this mosaic", onUse({ width, height, lines }).
 function initMosaicMaker(host, onUse) {
-const STD=[['W','#ffffff','White'],['Y','#ffd500','Yellow'],['R','#b71234','Red'],['O','#ff5800','Orange'],['B','#0046ad','Blue'],['G','#009b48','Green']];
+// Measured from photos of finished MoYu Cube Mosaic Art Gallery mosaics (the room's warm light taken out).
+const STD=[['W','#f5f5f5','White'],['Y','#f7db2a','Yellow'],['R','#c50f16','Red'],['O','#f97114','Orange'],['B','#035ca8','Blue'],['G','#33b156','Green']];
 const $=id=>host.querySelector('#mm-'+id);
 const store={get(k,d){try{const v=localStorage.getItem('cmm.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('cmm.'+k,JSON.stringify(v))}catch(e){}}};
 const hex2rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
@@ -5361,11 +5362,11 @@ host.innerHTML=`
   <p class="mm-note" style="margin-top:2px"><strong>Sharpen edges:</strong> makes outlines such as eyes and ears stand out.</p>
   <details class="mm-cols" id="mm-colsBox">
     <summary>Your cube colors</summary>
-    <p class="mm-note">Set these to your real cubes so the color matching is accurate. Choose a photo of your cubes in good daylight, pick a color below, then tap that color in the photo. Uncheck a color to keep it out of the mosaic.</p>
+    <p class="mm-note">These are your cubes' colors, measured from photos of your finished mosaics. If a new batch of cubes looks different, choose a photo of them in good daylight, pick a color below, then tap that color in the photo. Uncheck a color to keep it out of the mosaic.</p>
     <div id="mm-colRows"></div>
     <div class="mm-bar" style="margin-top:10px">
       <span class="mm-file"><input type="file" id="mm-cubePhoto" accept="image/*"><label for="mm-cubePhoto">Photo of your cubes</label></span>
-      <button type="button" id="mm-colReset">Back to standard colors</button>
+      <button type="button" id="mm-colReset">Reset to my cube colors</button>
     </div>
     <canvas class="mm-dropper" id="mm-dropper" hidden aria-label="Photo of your cubes. Tap a color to sample it."></canvas>
     <p class="mm-note" id="mm-colMsg" aria-live="polite" style="margin-bottom:12px"></p>
@@ -5424,9 +5425,9 @@ host.innerHTML=`
 </div>`;
 
 // Your cube colors: what the picture is matched against and drawn with.
-let cols=store.get('cols',null);if(!Array.isArray(cols)||cols.length!==6)cols=STD.map(c=>({hex:c[1],on:true}));
+let cols=store.get('cols2',null);if(!Array.isArray(cols)||cols.length!==6)cols=STD.map(c=>({hex:c[1],on:true}));
 let PRGB,PLAB,ON;
-function usePalette(){PRGB=cols.map(c=>hex2rgb(c.hex));PLAB=PRGB.map(c=>toLab(...c));ON=cols.map((c,i)=>c.on?i:-1).filter(i=>i>=0);store.set('cols',cols)}
+function usePalette(){PRGB=cols.map(c=>hex2rgb(c.hex));PLAB=PRGB.map(c=>toLab(...c));ON=cols.map((c,i)=>c.on?i:-1).filter(i=>i>=0);store.set('cols2',cols)}
 const nearest=(r,g,b)=>{const L=toLab(r,g,b);let bi=ON[0],bd=1e9;for(const i of ON){const p=PLAB[i],d=(L[0]-p[0])**2+(L[1]-p[1])**2+(L[2]-p[2])**2;if(d<bd){bd=d;bi=i}}return bi};
 const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 const DITHERS=[['none','No dithering'],['fs','Smooth dither'],['atk','Crisp dither'],['ord','Pattern dither']];
@@ -5498,7 +5499,7 @@ let pickFor=0;
 function colRows(){$('colRows').innerHTML=STD.map((c,i)=>`<div class="mm-crow"><input type="radio" name="mm-pick" id="mm-pk${i}" ${i===pickFor?'checked':''} aria-label="Sample ${c[2]} from the photo"><input type="color" id="mm-cc${i}" value="${cols[i].hex}" aria-label="${c[2]} color"><label for="mm-pk${i}">${c[2]}</label><label class="mm-check" for="mm-on${i}"><input type="checkbox" id="mm-on${i}" ${cols[i].on?'checked':''}> Use</label></div>`).join('');
   STD.forEach((c,i)=>{$('pk'+i).onchange=()=>{pickFor=i;$('colMsg').textContent=`Tap the ${c[2].toLowerCase()} in your photo.`};$('cc'+i).oninput=()=>{cols[i].hex=$('cc'+i).value;usePalette()};
     $('on'+i).onchange=()=>{if(!$('on'+i).checked&&cols.filter(x=>x.on).length<=2){$('on'+i).checked=true;$('colMsg').textContent='Keep at least two colors.';return}cols[i].on=$('on'+i).checked;usePalette();$('colMsg').textContent=''}})}
-$('colReset').onclick=()=>{cols=STD.map((c,i)=>({hex:c[1],on:cols[i].on}));usePalette();colRows();$('colMsg').textContent='Back to standard colors.'};
+$('colReset').onclick=()=>{cols=STD.map((c,i)=>({hex:c[1],on:cols[i].on}));usePalette();colRows();$('colMsg').textContent='Reset to your cube colors.'};
 $('cubePhoto').onchange=()=>{const f=$('cubePhoto').files[0];if(!f)return;loadPic(f,im=>{const c=$('dropper'),s=Math.min(1,900/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.hidden=false;$('colMsg').textContent=`Tap the ${STD[pickFor][2].toLowerCase()} on a cube.`},()=>{$('colMsg').textContent="That photo couldn't be opened."})};
 $('dropper').onclick=e=>{const c=$('dropper'),r=c.getBoundingClientRect(),x=Math.round((e.clientX-r.left)*c.width/r.width),y=Math.round((e.clientY-r.top)*c.height/r.height),R=4;
   const d=c.getContext('2d').getImageData(Math.max(0,x-R),Math.max(0,y-R),R*2+1,R*2+1).data;let t=[0,0,0],n=0;for(let i=0;i<d.length;i+=4){t[0]+=d[i];t[1]+=d[i+1];t[2]+=d[i+2];n++}
