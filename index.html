@@ -1010,7 +1010,10 @@
   #mmHost .mm-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--mm-blue); }
   #mmHost .mm-spacer { flex: 1; }
   #mmHost details.mm-cols { margin-top: 16px; border: 1px solid var(--mm-line); border-radius: 10px; padding: 0 14px; }
-  #mmHost details.mm-cols summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+  #mmHost details.mm-cols summary { min-height: 48px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; list-style: none; user-select: none; }
+  #mmHost details.mm-cols summary::-webkit-details-marker { display: none; }
+  #mmHost details.mm-cols summary::before { content: '▸'; display: inline-block; font-size: 0.75rem; transition: transform 0.15s ease; }
+  #mmHost details.mm-cols[open] summary::before { transform: rotate(90deg); }
   #mmHost .mm-crow { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--mm-line); }
   #mmHost .mm-crow input[type=color] { width: 52px; height: 40px; border: 1px solid var(--mm-line); border-radius: 6px; padding: 2px; background: var(--mm-bg); }
   #mmHost .mm-crow input[type=radio] { width: 20px; height: 20px; margin: 0; }
@@ -5354,7 +5357,8 @@ host.innerHTML=`
     <label class="mm-check" for="mm-enh"><input type="checkbox" id="mm-enh" checked> Auto-enhance photo</label>
     <label class="mm-check" for="mm-sharp"><input type="checkbox" id="mm-sharp"> Sharpen edges</label>
   </div>
-  <p class="mm-note" style="margin-top:-4px">Auto-enhance stretches a dull or dark photo to use the full range, like a photo app's magic wand. Sharpen makes outlines such as eyes and ears stand out.</p>
+  <p class="mm-note" style="margin-top:-4px"><strong>Auto-enhance photo:</strong> brightens a dull or dark photo to use the full range, like a photo app's magic wand.</p>
+  <p class="mm-note" style="margin-top:2px"><strong>Sharpen edges:</strong> makes outlines such as eyes and ears stand out.</p>
   <details class="mm-cols" id="mm-colsBox">
     <summary>Your cube colours</summary>
     <p class="mm-note">Set these to your real cubes so the colour matching is accurate. Choose a photo of your cubes in good daylight, pick a colour below, then tap that colour in the photo. Untick a colour to keep it out of the mosaic.</p>
