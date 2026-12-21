@@ -614,7 +614,7 @@
   .paint-net-row { display:flex; gap:8px; justify-content:center; }
   .paint-face { display:flex; flex-direction:column; align-items:center; gap:2px; }
   .paint-face-label { font-size:0.58rem; color:var(--text-dim); letter-spacing:0.02em; }
-  /* Thin bars just outside each map face, coloured like the centre of the
+  /* Thin bars just outside each map face, colored like the center of the
      neighbouring face on that side, so you can tell which way to hold it. */
   .paint-grid-frame { display:grid; grid-template-columns:3px auto 3px; grid-template-rows:3px auto 3px; gap:2px; }
   .paint-grid-frame > .paint-grid { grid-column:2; grid-row:2; }
@@ -5360,14 +5360,14 @@ host.innerHTML=`
   <p class="mm-note" style="margin-top:-4px"><strong>Auto-enhance photo:</strong> brightens a dull or dark photo to use the full range, like a photo app's magic wand.</p>
   <p class="mm-note" style="margin-top:2px"><strong>Sharpen edges:</strong> makes outlines such as eyes and ears stand out.</p>
   <details class="mm-cols" id="mm-colsBox">
-    <summary>Your cube colours</summary>
-    <p class="mm-note">Set these to your real cubes so the colour matching is accurate. Choose a photo of your cubes in good daylight, pick a colour below, then tap that colour in the photo. Untick a colour to keep it out of the mosaic.</p>
+    <summary>Your cube colors</summary>
+    <p class="mm-note">Set these to your real cubes so the color matching is accurate. Choose a photo of your cubes in good daylight, pick a color below, then tap that color in the photo. Uncheck a color to keep it out of the mosaic.</p>
     <div id="mm-colRows"></div>
     <div class="mm-bar" style="margin-top:10px">
       <span class="mm-file"><input type="file" id="mm-cubePhoto" accept="image/*"><label for="mm-cubePhoto">Photo of your cubes</label></span>
-      <button type="button" id="mm-colReset">Back to standard colours</button>
+      <button type="button" id="mm-colReset">Back to standard colors</button>
     </div>
-    <canvas class="mm-dropper" id="mm-dropper" hidden aria-label="Photo of your cubes. Tap a colour to sample it."></canvas>
+    <canvas class="mm-dropper" id="mm-dropper" hidden aria-label="Photo of your cubes. Tap a color to sample it."></canvas>
     <p class="mm-note" id="mm-colMsg" aria-live="polite" style="margin-bottom:12px"></p>
   </details>
 </div>
@@ -5375,7 +5375,7 @@ host.innerHTML=`
 <div class="mm-view" id="mm-v2" hidden>
   <div class="mm-bar"><button type="button" id="mm-back2">← Size and crop</button></div>
   <h3>Pick the closest style</h3>
-  <p class="mm-note" style="margin:0 0 12px">Each row is a colour treatment; each column is a dithering method. Dithering mixes the six colours in dot patterns to fake shades in between. <strong>Suggested</strong> marks the one that looks most like your photo from a few steps back.</p>
+  <p class="mm-note" style="margin:0 0 12px">Each row is a color treatment; each column is a dithering method. Dithering mixes the six colors in dot patterns to fake shades in between. <strong>Suggested</strong> marks the one that looks most like your photo from a few steps back.</p>
   <div class="mm-grid" id="mm-opts16"></div>
 </div>
 
@@ -5402,35 +5402,35 @@ host.innerHTML=`
       <label for="mm-brushSize" style="display:flex;align-items:center;gap:8px;font-size:13px">Brush <input type="range" id="mm-brushSize" min="2" max="30" value="8" style="width:100px"></label>
       <button type="button" id="mm-maskAll">Everywhere</button><button type="button" id="mm-maskAuto">Shaded areas only</button><button type="button" id="mm-maskNone">Nowhere</button>
     </div>
-    <p class="mm-note">Tap a brush, then drag on your picture; blue shows where dithering goes. Areas left out get solid colours with no dots, which keeps flat backgrounds clean.</p>
+    <p class="mm-note">Tap a brush, then drag on your picture; blue shows where dithering goes. Areas left out get solid colors with no dots, which keeps flat backgrounds clean.</p>
   </div>
   <div class="mm-tune">
     <label for="mm-dither">Dithering<select id="mm-dither"><option value="none">None</option><option value="fs">Smooth (Floyd–Steinberg)</option><option value="atk">Crisp (Atkinson)</option><option value="ord">Pattern (ordered)</option></select></label>
     <label for="mm-amt">Dither strength <output id="mm-amtV"></output><input type="range" id="mm-amt" min="0" max="100" step="5"></label>
     <label for="mm-bri">Brightness <output id="mm-briV"></output><input type="range" id="mm-bri" min="-60" max="60" step="2"></label>
     <label for="mm-con">Contrast <output id="mm-conV"></output><input type="range" id="mm-con" min="-60" max="60" step="2"></label>
-    <label for="mm-sat">Colour strength <output id="mm-satV"></output><input type="range" id="mm-sat" min="-60" max="100" step="5"></label>
+    <label for="mm-sat">Color strength <output id="mm-satV"></output><input type="range" id="mm-sat" min="-60" max="100" step="5"></label>
   </div>
   <div class="mm-bar"><label class="mm-check" for="mm-enh4"><input type="checkbox" id="mm-enh4"> Auto-enhance photo</label><label class="mm-check" for="mm-sharp4"><input type="checkbox" id="mm-sharp4"> Sharpen edges</label></div>
-  <ul class="mm-tally" id="mm-tally" aria-label="Stickers of each colour"></ul>
+  <ul class="mm-tally" id="mm-tally" aria-label="Stickers of each color"></ul>
   <div class="mm-use">
     <button type="button" class="mm-go" id="mm-use">Use this mosaic</button>
     <p class="mm-note">Fills in the target, the width and the 10 × 10 boards, ready to build the plan in Step 3.</p>
-    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:var(--mm-dim)">Colour text (to keep a copy)</summary>
-      <div class="mm-bar" style="margin:8px 0"><button type="button" id="mm-copy">Copy colour text</button><span class="mm-note" id="mm-copied" aria-live="polite" style="margin:0"></span></div>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:var(--mm-dim)">Color text (to keep a copy)</summary>
+      <div class="mm-bar" style="margin:8px 0"><button type="button" id="mm-copy">Copy color text</button><span class="mm-note" id="mm-copied" aria-live="polite" style="margin:0"></span></div>
       <textarea class="mm-lines" id="mm-lines" readonly aria-label="Settings line, then one 9-letter line per cube, bottom row first, left to right"></textarea>
     </details>
   </div>
 </div>`;
 
-// Your cube colours: what the picture is matched against and drawn with.
+// Your cube colors: what the picture is matched against and drawn with.
 let cols=store.get('cols',null);if(!Array.isArray(cols)||cols.length!==6)cols=STD.map(c=>({hex:c[1],on:true}));
 let PRGB,PLAB,ON;
 function usePalette(){PRGB=cols.map(c=>hex2rgb(c.hex));PLAB=PRGB.map(c=>toLab(...c));ON=cols.map((c,i)=>c.on?i:-1).filter(i=>i>=0);store.set('cols',cols)}
 const nearest=(r,g,b)=>{const L=toLab(r,g,b);let bi=ON[0],bd=1e9;for(const i of ON){const p=PLAB[i],d=(L[0]-p[0])**2+(L[1]-p[1])**2+(L[2]-p[2])**2;if(d<bd){bd=d;bi=i}}return bi};
 const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 const DITHERS=[['none','No dithering'],['fs','Smooth dither'],['atk','Crisp dither'],['ord','Pattern dither']];
-const TONES=[['True colour',0,0,0],['Brighter',20,0,0],['Darker',-20,0,0],['Bolder colour',0,20,40]];
+const TONES=[['True color',0,0,0],['Brighter',20,0,0],['Darker',-20,0,0],['Bolder color',0,20,40]];
 
 let img=null,W=store.get('w',40),H=store.get('h',50),box=null,raw=null,src=null,chosen=null,set={},mask=null,brush=0,far=1,lastQ=null,target=null,lastLines=[];
 $('wIn').value=W;$('hIn').value=H;$('kitsIn').value=store.get('kits',21);
@@ -5493,12 +5493,12 @@ const loadPic=(f,ok,bad)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=
 $('file').onchange=()=>{const f=$('file').files[0];if(f)loadPic(f,im=>{$('sampleNote').textContent='';setImage(im)},()=>{$('sampleNote').textContent="That file couldn't be opened as a picture."})};
 stage.ondragover=e=>e.preventDefault();stage.ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)loadPic(f,im=>{$('sampleNote').textContent='';setImage(im)},()=>{})};
 
-// ── Your cube colours ──
+// ── Your cube colors ──
 let pickFor=0;
-function colRows(){$('colRows').innerHTML=STD.map((c,i)=>`<div class="mm-crow"><input type="radio" name="mm-pick" id="mm-pk${i}" ${i===pickFor?'checked':''} aria-label="Sample ${c[2]} from the photo"><input type="color" id="mm-cc${i}" value="${cols[i].hex}" aria-label="${c[2]} colour"><label for="mm-pk${i}">${c[2]}</label><label class="mm-check" for="mm-on${i}"><input type="checkbox" id="mm-on${i}" ${cols[i].on?'checked':''}> Use</label></div>`).join('');
+function colRows(){$('colRows').innerHTML=STD.map((c,i)=>`<div class="mm-crow"><input type="radio" name="mm-pick" id="mm-pk${i}" ${i===pickFor?'checked':''} aria-label="Sample ${c[2]} from the photo"><input type="color" id="mm-cc${i}" value="${cols[i].hex}" aria-label="${c[2]} color"><label for="mm-pk${i}">${c[2]}</label><label class="mm-check" for="mm-on${i}"><input type="checkbox" id="mm-on${i}" ${cols[i].on?'checked':''}> Use</label></div>`).join('');
   STD.forEach((c,i)=>{$('pk'+i).onchange=()=>{pickFor=i;$('colMsg').textContent=`Tap the ${c[2].toLowerCase()} in your photo.`};$('cc'+i).oninput=()=>{cols[i].hex=$('cc'+i).value;usePalette()};
-    $('on'+i).onchange=()=>{if(!$('on'+i).checked&&cols.filter(x=>x.on).length<=2){$('on'+i).checked=true;$('colMsg').textContent='Keep at least two colours.';return}cols[i].on=$('on'+i).checked;usePalette();$('colMsg').textContent=''}})}
-$('colReset').onclick=()=>{cols=STD.map((c,i)=>({hex:c[1],on:cols[i].on}));usePalette();colRows();$('colMsg').textContent='Back to standard colours.'};
+    $('on'+i).onchange=()=>{if(!$('on'+i).checked&&cols.filter(x=>x.on).length<=2){$('on'+i).checked=true;$('colMsg').textContent='Keep at least two colors.';return}cols[i].on=$('on'+i).checked;usePalette();$('colMsg').textContent=''}})}
+$('colReset').onclick=()=>{cols=STD.map((c,i)=>({hex:c[1],on:cols[i].on}));usePalette();colRows();$('colMsg').textContent='Back to standard colors.'};
 $('cubePhoto').onchange=()=>{const f=$('cubePhoto').files[0];if(!f)return;loadPic(f,im=>{const c=$('dropper'),s=Math.min(1,900/im.width);c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.hidden=false;$('colMsg').textContent=`Tap the ${STD[pickFor][2].toLowerCase()} on a cube.`},()=>{$('colMsg').textContent="That photo couldn't be opened."})};
 $('dropper').onclick=e=>{const c=$('dropper'),r=c.getBoundingClientRect(),x=Math.round((e.clientX-r.left)*c.width/r.width),y=Math.round((e.clientY-r.top)*c.height/r.height),R=4;
   const d=c.getContext('2d').getImageData(Math.max(0,x-R),Math.max(0,y-R),R*2+1,R*2+1).data;let t=[0,0,0],n=0;for(let i=0;i<d.length;i+=4){t[0]+=d[i];t[1]+=d[i+1];t[2]+=d[i+2];n++}
@@ -5519,7 +5519,7 @@ function prep(){const n=W*H*9,d=Float32Array.from(raw);let lo=0,hi=255;
 const prepOpts=()=>{if(!raw)return;prep();if(!$('v2').hidden)styles();else if(!$('v3').hidden)nine();else if(!$('v4').hidden)redo()};
 for(const[a,b]of[['enh','enh4'],['sharp','sharp4']]){$(a).onchange=()=>{$(b).checked=$(a).checked};$(b).onchange=()=>{$(a).checked=$(b).checked;prepOpts()}}
 
-// ── Picking one of your colours for every sticker ──
+// ── Picking one of your colors for every sticker ──
 function convert(p){const w=W*3,h=H*3,n=w*h,buf=new Float32Array(n*3),out=new Uint8Array(n),m=mask;
   const cf=(259*(p.c*2.55+255))/(255*(259-p.c*2.55)),sf=1+p.s/100,amt=p.a/100;
   for(let i=0;i<n;i++){let r=src[i*4],g=src[i*4+1],b=src[i*4+2];const l=.299*r+.587*g+.114*b;r=l+(r-l)*sf;g=l+(g-l)*sf;b=l+(b-l)*sf;
@@ -5531,7 +5531,7 @@ function convert(p){const w=W*3,h=H*3,n=w*h,buf=new Float32Array(n*3),out=new Ui
     if(K&&amt&&on){const c=PRGB[q],er=(r-c[0])*amt,eg=(g-c[1])*amt,eb=(b-c[2])*amt;for(const[dx,dy,f]of K){const X=x+dx*xs,Y=y+dy;if(X<0||X>=w||Y>=h)continue;const j=Y*w+X;if(m&&!m[j])continue;buf[j*3]+=er*f;buf[j*3+1]+=eg*f;buf[j*3+2]+=eb*f}}}}
   return out}
 
-// How alike two pictures look from a few steps back: blur both, then compare perceived colour.
+// How alike two pictures look from a few steps back: blur both, then compare perceived color.
 function blurLab(get){const w=W*3,h=H*3,L=new Float32Array(w*h*3);for(let i=0;i<w*h;i++){const c=get(i),v=toLab(c[0],c[1],c[2]);L[i*3]=v[0];L[i*3+1]=v[1];L[i*3+2]=v[2]}
   const R=3,o=new Float32Array(L.length);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s0=0,s1=0,s2=0,n=0;for(let j=Math.max(0,y-R);j<=Math.min(h-1,y+R);j++)for(let i=Math.max(0,x-R);i<=Math.min(w-1,x+R);i++){const p=(j*w+i)*3;s0+=L[p];s1+=L[p+1];s2+=L[p+2];n++}const p=(y*w+x)*3;o[p]=s0/n;o[p+1]=s1/n;o[p+2]=s2/n}return o}
 const score=q=>{const b=blurLab(i=>PRGB[q[i]]);let e=0;for(let i=0;i<b.length;i+=3)e+=Math.hypot(b[i]-target[i],b[i+1]-target[i+1],b[i+2]-target[i+2]);return e};
@@ -5577,7 +5577,7 @@ $('maskOut').onpointerdown=e=>{if(!brush)return;painting=true;$('maskOut').setPo
 $('maskOut').onpointermove=e=>{if(painting)dab(e)};$('maskOut').onpointerup=$('maskOut').onpointercancel=()=>{painting=false};
 const showMask=()=>{if(!brush)setBrush(1);else drawMask();redo()};
 $('maskAll').onclick=()=>{mask.fill(1);showMask()};$('maskNone').onclick=()=>{mask.fill(0);showMask()};
-// Shaded areas: where the picture changes within a small neighbourhood, not flat backgrounds.
+// Shaded areas: where the picture changes within a small neighborhood, not flat backgrounds.
 $('maskAuto').onclick=()=>{const w=W*3,h=H*3,L=new Float32Array(w*h);for(let i=0;i<w*h;i++)L[i]=toLab(cl(src[i*4]),cl(src[i*4+1]),cl(src[i*4+2]))[0];
   const R=3;for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,s2=0,n=0;for(let j=Math.max(0,y-R);j<=Math.min(h-1,y+R);j++)for(let i=Math.max(0,x-R);i<=Math.min(w-1,x+R);i++){const v=L[j*w+i];s+=v;s2+=v*v;n++}mask[y*w+x]=Math.sqrt(Math.max(0,s2/n-(s/n)**2))>4?1:0}
   showMask()};
@@ -6481,7 +6481,7 @@ function renderSourceRows(savedExports) {
       <div class="source-card-title" style="justify-content:space-between; align-items:flex-start;">
         <div class="source-tabs" role="tablist" aria-label="Where this row's starting cubes come from">
           ${SOURCE_TABS.map(([typeValue, idPart, label]) => {
-            const off = false; // Saved mosaic is never greyed out: it's also where Restore from backup file lives
+            const off = false; // Saved mosaic is never grayed out: it's also where Restore from backup file lives
             const on = row.type === typeValue;
             return `<button type="button" role="tab" class="source-tab" id="rowType${idPart}${row.id}" data-type="${typeValue}"
               aria-selected="${on}" aria-controls="rowBody${row.id}" tabindex="${on ? 0 : -1}" ${off ? 'disabled title="No saved mosaics yet"' : ''}>${label}${off ? '<br><em>(none yet)</em>' : ''}</button>`;
@@ -6989,7 +6989,7 @@ function buildFinalPlacementCardHtml(placement, planState) {
     // Current-row strip: every cube across THIS board row, left-to-right,
     // so the person can see where the cube they just finished sits among
     // its neighbours before mounting it. Cubes actually checked off show
-    // their finished 3x3 face in full colour; the current cube is
+    // their finished 3x3 face in full color; the current cube is
     // outlined; cubes not yet marked placed are ghosted. Keyed on real
     // placed-state (not build order), so it stays honest even if cubes
     // get done out of sequence. Handles partial edge boards for free --
@@ -7022,7 +7022,7 @@ function buildFinalPlacementCardHtml(placement, planState) {
     }
     rowStripHtml = `
       <div style="margin:0 16px 8px;">
-        <div style="font-size:0.68rem; color:var(--text-dim); margin-bottom:4px;">This board row (row ${bRow}) &middot; finished cubes in colour, current outlined, remaining greyed</div>
+        <div style="font-size:0.68rem; color:var(--text-dim); margin-bottom:4px;">This board row (row ${bRow}) &middot; finished cubes in color, current outlined, remaining grayed</div>
         <div role="img" aria-label="Board row ${bRow}: column ${bCol} of ${rowWidth} is current; ${doneInRow} of ${rowWidth} finished." style="display:flex; align-items:flex-start; gap:6px; overflow-x:auto; padding:2px 0;">${tiles.join('')}</div>
       </div>`;
   } else {
@@ -7205,7 +7205,7 @@ function renderMosaicProgressPreview() {
       const bLeft = (done && keyFor(row, col - 1) !== key) ? '2px solid var(--success)' : 'none';
       const bRight = (done && keyFor(row, col + 1) !== key) ? '2px solid var(--success)' : 'none';
       // Each cube lights up once it's placed; the rest stay faded.
-      // Placed cubes show their real colour; the rest are washed toward grey.
+      // Placed cubes show their real color; the rest are washed toward gray.
       const opacity = '1';
       const lit = done || (p && p.placed);
       const shown = (lit || !p) ? hex : (() => { const v = [1, 3, 5].map(k => parseInt(hex.slice(k, k + 2), 16)); return `rgb(${v.map(c => Math.round(c * 0.3 + 0xb4 * 0.7)).join(',')})`; })();
@@ -10276,8 +10276,8 @@ function openCubePainter(placementIndex) {
   if (!placement) return;
   const hexOf = code => paletteIdToHex(CODE_TO_PALETTE_ID[code]);
 
-  // paint[54] = mosaic-colour code per sticker. Every sticker starts white,
-  // so only the non-white ones need painting; centres are fixed to the scheme.
+  // paint[54] = mosaic-color code per sticker. Every sticker starts white,
+  // so only the non-white ones need painting; centers are fixed to the scheme.
   const paint = new Array(54).fill('W');
   FACE_ORDER.forEach((f, fi) => { paint[fi * 9 + 4] = CUBE_LETTER_TO_MOSAIC_CODE[f]; });
   let activeCode = 'Y';
